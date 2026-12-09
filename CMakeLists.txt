@@ -142,7 +142,7 @@ set_source_files_properties(
   src/lib.c
   PROPERTIES
     COMPILE_OPTIONS
-    "$<$<C_COMPILER_ID:Clang>:-Wno-gnu-statement-expression>;$<$<C_COMPILER_ID:GNU>:-Wno-pedantic>"
+    "$<$<C_COMPILER_ID:Clang,AppleClang>:-Wno-gnu-statement-expression>;$<$<C_COMPILER_ID:GNU>:-Wno-pedantic>"
 )
 set(_cxx_template_recast_targets)
 if(CXX_TEMPLATE_BUILD_SHARED)

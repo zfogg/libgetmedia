@@ -184,6 +184,9 @@ jobs:
           -DCXX_TEMPLATE_ENABLE_ASAN=${{ matrix.sanitizer }}
           -DCXX_TEMPLATE_ENABLE_UBSAN=${{ matrix.sanitizer }}
           -DCXX_TEMPLATE_WARNINGS_AS_ERRORS=ON
+      - name: Verify AppleClang Recast regression settings
+        if: matrix.name == 'macos-debug-both'
+        run: python tests/integration/check_recast_appleclang.py build/ci
       - run: cmake --build build/ci --parallel 2
       - run: ctest --test-dir build/ci --output-on-failure --output-junit test-results.xml --parallel 2
       - name: Verify compiler-cache hits in clean build trees
