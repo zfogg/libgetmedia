@@ -1,0 +1,10 @@
+prefix=@_docs_root@
+libdir=@_docs_native@
+includedir=${prefix}/include
+generated=@_docs_native@/generated
+
+Name: cxx-template
+Description: cxx-template headers for documentation
+Version: 0.5.0
+Libs: -L${libdir} -lcxx-template
+Cflags: -I${includedir} -I${generated} -DCXX_TEMPLATE_STATIC_DEFINE

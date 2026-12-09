@@ -1,0 +1,54 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": { "major": 4, "minor": 5, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": true
+      }
+    },
+    { "name": "debug", "inherits": "base", "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" } },
+    { "name": "release", "inherits": "base", "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" } },
+    { "name": "relwithdebinfo", "inherits": "base", "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo" } },
+    { "name": "minsizerel", "inherits": "base", "cacheVariables": { "CMAKE_BUILD_TYPE": "MinSizeRel" } },
+    {
+      "name": "asan-ubsan",
+      "inherits": "debug",
+      "cacheVariables": { "CXX_TEMPLATE_ENABLE_ASAN": true, "CXX_TEMPLATE_ENABLE_UBSAN": true }
+    },
+    { "name": "tsan", "inherits": "debug", "cacheVariables": { "CXX_TEMPLATE_ENABLE_TSAN": true } },
+    { "name": "coverage", "inherits": "debug", "cacheVariables": { "CXX_TEMPLATE_ENABLE_COVERAGE": true } },
+    { "name": "static", "inherits": "debug", "cacheVariables": { "CXX_TEMPLATE_BUILD_SHARED": false } },
+    { "name": "shared", "inherits": "debug", "cacheVariables": { "CXX_TEMPLATE_BUILD_STATIC": false } },
+    {
+      "name": "minimal",
+      "inherits": "static",
+      "cacheVariables": { "CXX_TEMPLATE_BUILD_CLI": false, "CXX_TEMPLATE_BUILD_TESTS": false }
+    }
+  ],
+  "buildPresets": [
+    { "name": "debug", "configurePreset": "debug" },
+    { "name": "release", "configurePreset": "release" },
+    { "name": "relwithdebinfo", "configurePreset": "relwithdebinfo" },
+    { "name": "minsizerel", "configurePreset": "minsizerel" },
+    { "name": "asan-ubsan", "configurePreset": "asan-ubsan" },
+    { "name": "tsan", "configurePreset": "tsan" },
+    { "name": "coverage", "configurePreset": "coverage" },
+    { "name": "static", "configurePreset": "static" },
+    { "name": "shared", "configurePreset": "shared" },
+    { "name": "minimal", "configurePreset": "minimal" }
+  ],
+  "testPresets": [
+    { "name": "debug", "configurePreset": "debug", "output": { "outputOnFailure": true } },
+    { "name": "release", "configurePreset": "release", "output": { "outputOnFailure": true } },
+    { "name": "asan-ubsan", "configurePreset": "asan-ubsan", "output": { "outputOnFailure": true } },
+    { "name": "tsan", "configurePreset": "tsan", "output": { "outputOnFailure": true } },
+    { "name": "coverage", "configurePreset": "coverage", "output": { "outputOnFailure": true } }
+  ]
+}

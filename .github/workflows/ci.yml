@@ -1,0 +1,281 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  format:
+    name: Format trusted branch
+    if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    outputs:
+      revision: ${{ steps.format.outputs.revision }}
+      stale: ${{ steps.format.outputs.stale }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: 1.100.1
+          components: rustfmt
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: 1.27.4
+          cache: false
+      - name: Install verified formatter
+        run: bash scripts/install-ci-dprint.sh
+      - name: Format and push when needed
+        id: format
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: bash scripts/ci-format.sh
+
+  format-check:
+    name: Check formatting
+    if: github.event_name != 'push' || github.ref != format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: 1.100.1
+          components: rustfmt
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: 1.27.4
+          cache: false
+      - run: bash scripts/install-ci-dprint.sh
+      - run: dprint check --incremental=false
+      - run: if [[ -f .template-manifest.json ]]; then python3 scripts/update-template-manifest.py --check; fi
+      - run: git diff --check
+
+  test:
+    name: Native and binding tests (${{ matrix.name }})
+    needs: [format, format-check]
+    if: >-
+      ${{ !cancelled() && (needs.format.result == 'success' || needs.format.result == 'skipped') &&
+          (needs.format-check.result == 'success' || needs.format-check.result == 'skipped') &&
+          needs.format.outputs.stale != 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {
+              name: linux-debug-both,
+              runner: ubuntu-24.04,
+              build_type: Debug,
+              shared: "ON",
+              static: "ON",
+              bindings: "ON",
+              sanitizer: "OFF",
+            }
+          - {
+              name: linux-release-shared,
+              runner: ubuntu-24.04,
+              build_type: Release,
+              shared: "ON",
+              static: "OFF",
+              bindings: "OFF",
+              sanitizer: "OFF",
+            }
+          - {
+              name: linux-asan-static,
+              runner: ubuntu-24.04,
+              build_type: Debug,
+              shared: "OFF",
+              static: "ON",
+              bindings: "OFF",
+              sanitizer: "ON",
+            }
+          - {
+              name: macos-debug-both,
+              runner: macos-15,
+              build_type: Debug,
+              shared: "ON",
+              static: "ON",
+              bindings: "OFF",
+              sanitizer: "OFF",
+            }
+          - {
+              name: windows-release-both,
+              runner: windows-2022,
+              build_type: Release,
+              shared: "ON",
+              static: "ON",
+              bindings: "ON",
+              sanitizer: "OFF",
+            }
+    runs-on: ${{ matrix.runner }}
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: 2
+      CTEST_PARALLEL_LEVEL: 2
+      SCCACHE_GHA_ENABLED: "true"
+      CXX_TEMPLATE_SETUP_BUILD_TYPE: ${{ matrix.build_type }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.format.outputs.revision || github.sha }}
+          submodules: recursive
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+        if: matrix.bindings == 'ON'
+        with:
+          version: "0.13.13"
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: 1.27.4
+          cache: false
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: 1.100.1
+          components: rustfmt, clippy
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
+        if: runner.os == 'Windows'
+      - name: Install LLVM development libraries for Recast
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y llvm-20-dev libclang-20-dev
+          echo 'RECAST_LLVM_DEV_ROOT=/usr/lib/llvm-20' >> "$GITHUB_ENV"
+      - name: Locate LLVM development libraries for Recast
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          brew list llvm >/dev/null 2>&1 || brew install llvm
+          echo "RECAST_LLVM_DEV_ROOT=$(brew --prefix llvm)" >> "$GITHUB_ENV"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .cmake-cache
+          key: deps-${{ runner.os }}-${{ runner.arch }}-${{ matrix.name }}-${{ hashFiles('cmake/Testing.cmake', 'deps/raplace/Cargo.lock', 'scripts/ci-tools-requirements.txt') }}
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: v0.21.0
+      - name: Install pinned CMake and Ninja
+        run: python scripts/install-ci-tools.py
+      - name: Configure
+        run: >-
+          cmake -S . -B build/ci -G Ninja
+          -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
+          -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+          -DCXX_TEMPLATE_BUILD_SHARED=${{ matrix.shared }}
+          -DCXX_TEMPLATE_BUILD_STATIC=${{ matrix.static }}
+          -DCXX_TEMPLATE_BUILD_RUST=${{ matrix.bindings }}
+          -DCXX_TEMPLATE_BUILD_GO=${{ matrix.bindings }}
+          -DCXX_TEMPLATE_BUILD_PYTHON=${{ matrix.bindings }}
+          -DCXX_TEMPLATE_ENABLE_ASAN=${{ matrix.sanitizer }}
+          -DCXX_TEMPLATE_ENABLE_UBSAN=${{ matrix.sanitizer }}
+          -DCXX_TEMPLATE_WARNINGS_AS_ERRORS=ON
+      - run: cmake --build build/ci --parallel 2
+      - run: ctest --test-dir build/ci --output-on-failure --output-junit test-results.xml --parallel 2
+      - name: Verify compiler-cache hits in clean build trees
+        if: matrix.name == 'linux-debug-both'
+        run: python scripts/check-sccache.py
+      - name: Compiler-cache statistics
+        run: sccache --show-stats
+
+  coverage:
+    name: LLVM coverage
+    needs: [format, format-check]
+    if: >-
+      ${{ !cancelled() && (needs.format.result == 'success' || needs.format.result == 'skipped') &&
+          (needs.format-check.result == 'success' || needs.format-check.result == 'skipped') &&
+          needs.format.outputs.stale != 'true' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ needs.format.outputs.revision || github.sha }}
+          submodules: recursive
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: 1.100.1
+      - name: Install LLVM and pinned CMake
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld llvm llvm-20-dev libclang-20-dev
+          echo 'RECAST_LLVM_DEV_ROOT=/usr/lib/llvm-20' >> "$GITHUB_ENV"
+          python scripts/install-ci-tools.py
+      - run: python scripts/coverage.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: coverage-lcov
+          path: build/coverage/coverage.lcov
+          if-no-files-found: error
+
+  docs:
+    needs: [format, format-check]
+    if: >-
+      ${{ !cancelled() && (needs.format.result == 'success' || needs.format.result == 'skipped') &&
+          (needs.format-check.result == 'success' || needs.format-check.result == 'skipped') &&
+          needs.format.outputs.stale != 'true' }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/docs.yml
+    with:
+      revision: ${{ needs.format.outputs.revision || github.sha }}
+      deploy: ${{ github.event_name == 'push' }}
+
+  validated-pr:
+    name: validated-format-revision
+    needs: [format-check, test, docs, coverage]
+    if: ${{ always() && github.event_name == 'pull_request' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require formatting, native tests and documentation
+        env:
+          FORMAT_RESULT: ${{ needs.format-check.result }}
+          TEST_RESULT: ${{ needs.test.result }}
+          DOCS_RESULT: ${{ needs.docs.result }}
+          COVERAGE_RESULT: ${{ needs.coverage.result }}
+        run: '[[ "$FORMAT_RESULT" == success && "$TEST_RESULT" == success && "$DOCS_RESULT" == success && "$COVERAGE_RESULT" == success ]]'
+
+  report-formatted-revision:
+    name: Report validated revision
+    needs: [format, test, docs, coverage]
+    if: ${{ always() && github.event_name == 'push' && needs.format.result == 'success' && needs.format.outputs.stale != 'true' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      checks: write
+    steps:
+      - name: Attach result to the revision actually tested
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVISION: ${{ needs.format.outputs.revision }}
+          TEST_RESULT: ${{ needs.test.result }}
+          DOCS_RESULT: ${{ needs.docs.result }}
+          COVERAGE_RESULT: ${{ needs.coverage.result }}
+        run: |
+          conclusion=failure
+          if [[ "$TEST_RESULT" == success && "$DOCS_RESULT" == success && "$COVERAGE_RESULT" == success ]]; then conclusion=success; fi
+          gh api "repos/$GITHUB_REPOSITORY/check-runs" -X POST \
+            -f name='validated-format-revision' -f head_sha="$REVISION" -f status=completed \
+            -f conclusion="$conclusion" -f 'output[title]=Validation of formatted revision' \
+            -f "output[summary]=Native tests: $TEST_RESULT; documentation: $DOCS_RESULT; coverage: $COVERAGE_RESULT"
+          [[ "$conclusion" == success ]]

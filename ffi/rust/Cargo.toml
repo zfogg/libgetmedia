@@ -1,0 +1,3 @@
+[workspace]
+members = ["cxx-template", "cxx-template-sys"]
+resolver = "2"

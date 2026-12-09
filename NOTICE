@@ -1,0 +1,4 @@
+The documentation orchestrator, stylesheet, and pdoc templates are adapted
+from zfogg/sequel, Copyright (c) 2026 Zach Fogg, under the MIT License.
+The full MIT license text is included in LICENSE. Git submodules and other
+dependencies retain their own licenses.

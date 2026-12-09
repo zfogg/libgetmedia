@@ -1,0 +1,16 @@
+[value]
+project_name = "cxx-template"
+repository_owner = "zfogg"
+repository_name = "cxx-template"
+project_description = "Reusable native C and C++ project template"
+project_version = "0.5.0"
+symbol_prefix = "cxx_template"
+library_name = "cxx-template"
+cli_name = "cxx-template"
+rust_package = "cxx-template"
+rust_sys_package = "cxx-template-sys"
+go_module = "github.com/zfogg/cxx-template/ffi/go"
+go_package = "prime"
+rust_enabled = true
+go_enabled = true
+python_enabled = true

@@ -1,0 +1,3 @@
+{{
+  version_template | replace('@VERSION@', version | tocstruct) | replace('@SEMANTIC@', semantic | tocstruct) | replace('@DESCRIBE@', describe | tocstruct) | replace('@SHA@', sha | tocstruct) | replace('@SHORT_SHA@', short_sha | tocstruct) | replace('@BRANCH@', branch | tocstruct) | replace('@DIRTY@', dirty)
+}}

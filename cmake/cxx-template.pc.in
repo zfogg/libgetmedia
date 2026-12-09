@@ -1,0 +1,10 @@
+prefix=${pcfiledir}/../..
+exec_prefix=${prefix}
+libdir=${prefix}/@CMAKE_INSTALL_LIBDIR@
+includedir=${prefix}/@CMAKE_INSTALL_INCLUDEDIR@
+
+Name: cxx-template
+Description: Native C prime sieve template
+Version: @PROJECT_VERSION@
+Libs: -L${libdir} -l@CXX_TEMPLATE_PC_LIBRARY@
+Cflags: -I${includedir} @CXX_TEMPLATE_PC_CFLAGS@

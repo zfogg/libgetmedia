@@ -1,0 +1,4 @@
+Checks: '-*,clang-analyzer-*,bugprone-*,performance-*,portability-*'
+WarningsAsErrors: ''
+HeaderFilterRegex: '(^|[/\\])include[/\\]cxx-template[/\\]'
+FormatStyle: file

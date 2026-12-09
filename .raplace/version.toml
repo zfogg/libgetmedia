@@ -1,0 +1,17 @@
+env = []
+
+[[template]]
+root = "templates/version"
+output = "."
+
+[import]
+version_template = "src/version.h.in"
+
+[command]
+version = { run = ["cmake", "-P", "scripts/version.cmake"], trim = true, cache = false }
+semantic = { run = ["cmake", "-DFIELD=semantic", "-P", "scripts/version.cmake"], trim = true, cache = false }
+describe = { run = ["cmake", "-DFIELD=describe", "-P", "scripts/version.cmake"], trim = true, cache = false }
+sha = { run = ["cmake", "-DFIELD=sha", "-P", "scripts/version.cmake"], trim = true, cache = false }
+short_sha = { run = ["cmake", "-DFIELD=short_sha", "-P", "scripts/version.cmake"], trim = true, cache = false }
+branch = { run = ["cmake", "-DFIELD=branch", "-P", "scripts/version.cmake"], trim = true, cache = false }
+dirty = { run = ["cmake", "-DFIELD=dirty", "-P", "scripts/version.cmake"], trim = true, cache = false }

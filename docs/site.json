@@ -1,0 +1,18 @@
+{
+  "name": "cxx-template",
+  "package": "cxx-template",
+  "repository": "zfogg/cxx-template",
+  "description": "A reusable native C and C++ project template with a prime sieve example.",
+  "python_project": "ffi/python",
+  "python_package": "cxx_template",
+  "go_directory": "ffi/go",
+  "rust_directory": "ffi/rust",
+  "languages": { "c": "C", "cxx": "C++", "rust": "Rust", "go": "Go", "python": "Python" },
+  "smoke": {
+    "c": "lib_8h.html",
+    "cxx": "index.html",
+    "rust": ["cxx_template/index.html", "cxx_template/fn.nth.html"],
+    "go": "pkg/github.com/zfogg/cxx-template/ffi/go.html",
+    "python": "cxx_template.html"
+  }
+}

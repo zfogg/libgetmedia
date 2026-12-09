@@ -1,0 +1,7 @@
+.git
+.cmake-cache
+.deps-cache
+build*
+dist
+**/target
+.venv
