@@ -6,6 +6,7 @@ const LIB_NAME: &str = "getmedia";
 fn main() {
     println!("cargo:rerun-if-env-changed=GETMEDIA_LIB_DIR");
     println!("cargo:rerun-if-env-changed=GETMEDIA_LINK");
+    println!("cargo:rerun-if-env-changed=GETMEDIA_STATIC_DEPENDENCIES");
     let dir = env::var("GETMEDIA_LIB_DIR")
         .expect("Set GETMEDIA_LIB_DIR to the installed native library directory");
     println!("cargo:rustc-link-search=native={dir}");
@@ -39,7 +40,10 @@ fn main() {
             };
             println!("cargo:rustc-link-lib=static={name}");
             if env::var_os("CARGO_FEATURE_EXPERIMENTAL_HTTP").is_some() {
-                let mut packages = vec!["--static", "--libs", "libcurl", "libuv", "libxml-2.0"];
+                let mut packages = vec!["--libs", "libcurl", "libuv", "libxml-2.0"];
+                if env::var_os("GETMEDIA_STATIC_DEPENDENCIES").is_some() {
+                    packages.insert(0, "--static");
+                }
                 if env::var_os("CARGO_FEATURE_FFMPEG").is_some() {
                     packages.extend(["libavformat", "libavcodec", "libavutil", "libswresample"]);
                 }
