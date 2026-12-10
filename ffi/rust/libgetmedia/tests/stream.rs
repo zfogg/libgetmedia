@@ -102,6 +102,65 @@ fn atomic_download_reports_progress_and_cleans_up_on_cancel_or_panic() {
     std::fs::remove_dir(directory).unwrap();
 }
 
+fn resume_server(etag: &'static str) -> (String, thread::JoinHandle<()>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let worker = thread::spawn(move || {
+        let (mut socket, _) = listener.accept().unwrap();
+        let mut request = [0; 4096];
+        let count = socket.read(&mut request).unwrap();
+        let request = String::from_utf8_lossy(&request[..count]).to_ascii_lowercase();
+        assert!(request.contains("range: bytes=3-7"));
+        assert!(request.contains("if-range: \"v1\""));
+        let _ = write!(socket, "HTTP/1.1 206 Partial Content\r\nContent-Length: 5\r\nContent-Range: bytes 3-7/8\r\nETag: {etag}\r\nConnection: close\r\n\r\nplete");
+    });
+    (format!("http://{address}/"), worker)
+}
+
+#[test]
+fn resume_checks_validator_and_preserves_prefix_on_failure() {
+    let directory = std::env::temp_dir().join(format!(
+        "getmedia-resume-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir(&directory).unwrap();
+    let output = directory.join("media");
+    std::fs::write(&output, b"com").unwrap();
+    let client = Client::new(true).unwrap();
+    let options = DownloadOptions::default();
+    let (url, worker) = resume_server("\"other\"");
+    assert!(client
+        .resume_file(&url, &output, &output, 8, "\"v1\"", &options, None)
+        .is_err());
+    worker.join().unwrap();
+    assert_eq!(std::fs::read(&output).unwrap(), b"com");
+    let (url, worker) = resume_server("\"v1\"");
+    let mut last = 0;
+    client
+        .resume_file(
+            &url,
+            &output,
+            &output,
+            8,
+            "\"v1\"",
+            &options,
+            Some(&mut |n| {
+                last = n;
+                true
+            }),
+        )
+        .unwrap();
+    worker.join().unwrap();
+    assert_eq!(std::fs::read(&output).unwrap(), b"complete");
+    assert_eq!(last, 8);
+    std::fs::remove_file(output).unwrap();
+    std::fs::remove_dir(directory).unwrap();
+}
+
 #[test]
 fn context_shutdown_cancels_stream() {
     let (url, server, started) = server(vec![1], Duration::from_millis(300));

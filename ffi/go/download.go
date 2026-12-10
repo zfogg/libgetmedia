@@ -18,6 +18,13 @@ static getmedia_stream_status download_file(getmedia_context *context,
     if (handle) { copy.progress = download_progress; copy.userdata = (void *)handle; }
     return getmedia_download_file(context, url, path, &copy);
 }
+static getmedia_stream_status resume_file(getmedia_context *context,
+    const char *url, const char *partial, const char *path, uint64_t total,
+    const char *etag, const getmedia_download_options *options, uintptr_t handle) {
+    getmedia_download_options copy = *options;
+    if (handle) { copy.progress = download_progress; copy.userdata = (void *)handle; }
+    return getmedia_download_resume_file(context, url, partial, path, total, etag, &copy);
+}
 */
 import "C"
 
@@ -63,6 +70,25 @@ type downloadProgressState struct {
 // and returns false to cancel. It must not call methods on this Client. Panics
 // are resumed after native cleanup. URLs and paths must be UTF-8 without NUL.
 func (c *Client) DownloadFile(url, path string, options DownloadOptions) error {
+	return c.downloadFile(url, path, options, nil)
+}
+
+type downloadCheckpoint struct {
+	partial string
+	total   uint64
+	etag    string
+}
+
+// ResumeFile resumes an unchanged partial file associated with the supplied
+// strong ETag and complete length. It replaces path only after validation.
+func (c *Client) ResumeFile(url, partial, path string, total uint64, etag string, options DownloadOptions) error {
+	if partial == "" || !utf8.ValidString(partial) || strings.IndexByte(partial, 0) >= 0 || strings.IndexByte(etag, 0) >= 0 {
+		return errors.New("invalid resume checkpoint")
+	}
+	return c.downloadFile(url, path, options, &downloadCheckpoint{partial, total, etag})
+}
+
+func (c *Client) downloadFile(url, path string, options DownloadOptions, checkpoint *downloadCheckpoint) error {
 	if c == nil || url == "" || path == "" || !utf8.ValidString(url) || !utf8.ValidString(path) || strings.IndexByte(url, 0) >= 0 || strings.IndexByte(path, 0) >= 0 || options.Transport > DownloadDASH || options.MaxSegmentBytes > uint64(^uintptr(0)) {
 		return errors.New("invalid download options")
 	}
@@ -94,7 +120,15 @@ func (c *Client) DownloadFile(url, path string, options DownloadOptions) error {
 		c.mu.Unlock()
 		return errors.New("client is closed")
 	}
-	status := C.download_file(c.handle, cURL, cPath, &raw, C.uintptr_t(handle))
+	var status C.getmedia_stream_status
+	if checkpoint != nil {
+		partial, etag := C.CString(checkpoint.partial), C.CString(checkpoint.etag)
+		status = C.resume_file(c.handle, cURL, partial, cPath, C.uint64_t(checkpoint.total), etag, &raw, C.uintptr_t(handle))
+		C.free(unsafe.Pointer(partial))
+		C.free(unsafe.Pointer(etag))
+	} else {
+		status = C.download_file(c.handle, cURL, cPath, &raw, C.uintptr_t(handle))
+	}
 	c.mu.Unlock()
 	if state != nil && state.panicked {
 		panic(state.panicValue)

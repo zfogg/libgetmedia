@@ -51,6 +51,15 @@ extern "C" {
         path: *const c_char,
         options: *const DownloadOptions,
     ) -> c_int;
+    pub fn getmedia_download_resume_file(
+        context: *mut ContextHandle,
+        url: *const c_char,
+        partial_path: *const c_char,
+        output_path: *const c_char,
+        total_bytes: u64,
+        strong_etag: *const c_char,
+        options: *const DownloadOptions,
+    ) -> c_int;
     pub fn getmedia_stream_open_url(
         context: *mut ContextHandle,
         url: *const c_char,

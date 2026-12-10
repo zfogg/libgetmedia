@@ -145,6 +145,16 @@ def _stream_library() -> ctypes.CDLL:
             ctypes.POINTER(_DownloadOptions),
         ]
         lib.getmedia_download_file.restype = ctypes.c_int
+        lib.getmedia_download_resume_file.argtypes = [
+            handle,
+            ctypes.c_char_p,
+            ctypes.c_char_p,
+            ctypes.c_char_p,
+            ctypes.c_uint64,
+            ctypes.c_char_p,
+            ctypes.POINTER(_DownloadOptions),
+        ]
+        lib.getmedia_download_resume_file.restype = ctypes.c_int
         lib.getmedia_hls_stream_read.argtypes = lib.getmedia_stream_read.argtypes
         lib.getmedia_hls_stream_read.restype = ctypes.c_int
         for prefix in ("getmedia_stream", "getmedia_hls_stream"):
@@ -349,6 +359,31 @@ class Client:
         max_segment_bytes: int = 8 * 1024 * 1024,
         progress: Callable[[int], bool] | None = None,
     ) -> None:
+        """Download atomically; return False from progress to cancel."""
+        self._download(
+            url,
+            path,
+            transport=transport,
+            representation_id=representation_id,
+            timeout_ms=timeout_ms,
+            parallelism=parallelism,
+            max_segment_bytes=max_segment_bytes,
+            progress=progress,
+        )
+
+    def _download(
+        self,
+        url: str,
+        path: str | os.PathLike[str],
+        *,
+        transport: FormatTransport = FormatTransport.DIRECT,
+        representation_id: str | None = None,
+        timeout_ms: int = 0,
+        parallelism: int = 4,
+        max_segment_bytes: int = 8 * 1024 * 1024,
+        progress: Callable[[int], bool] | None = None,
+        _resume: tuple[str, int, str] | None = None,
+    ) -> None:
         """Download atomically. progress returns False to cancel.
 
         The callback runs on this caller thread and must not call this Client.
@@ -406,15 +441,61 @@ class Client:
         with self._lock:
             if not self._handle:
                 raise ValueError("client is closed")
-            status = self._library.getmedia_download_file(
-                self._handle,
-                url.encode("utf-8"),
-                output_path.encode("utf-8"),
-                ctypes.byref(options),
-            )
+            if _resume is None:
+                status = self._library.getmedia_download_file(
+                    self._handle,
+                    url.encode("utf-8"),
+                    output_path.encode("utf-8"),
+                    ctypes.byref(options),
+                )
+            else:
+                partial, total, etag = _resume
+                status = self._library.getmedia_download_resume_file(
+                    self._handle,
+                    url.encode("utf-8"),
+                    partial.encode("utf-8"),
+                    output_path.encode("utf-8"),
+                    total,
+                    etag.encode("utf-8"),
+                    ctypes.byref(options),
+                )
         if raised:
             raise raised[0]
         _check(status)
+
+    def resume_file(
+        self,
+        url: str,
+        partial_path: str | os.PathLike[str],
+        output_path: str | os.PathLike[str],
+        *,
+        total_bytes: int,
+        strong_etag: str,
+        timeout_ms: int = 0,
+        progress: Callable[[int], bool] | None = None,
+    ) -> None:
+        """Resume an unchanged partial file with its strong ETag and total size.
+
+        The output is replaced only after the range and validator are verified.
+        The partial and output paths may be the same.
+        """
+        partial = os.fspath(partial_path)
+        if not isinstance(partial, str) or not partial or "\0" in partial:
+            raise ValueError("partial_path must be a nonempty string without NUL")
+        if (
+            not isinstance(total_bytes, int)
+            or not 0 < total_bytes <= 0xFFFFFFFFFFFFFFFF
+        ):
+            raise ValueError("total_bytes must be a positive 64-bit integer")
+        if not isinstance(strong_etag, str) or "\0" in strong_etag:
+            raise ValueError("strong_etag must be a string without NUL")
+        self._download(
+            url,
+            output_path,
+            timeout_ms=timeout_ms,
+            progress=progress,
+            _resume=(partial, total_bytes, strong_etag),
+        )
 
     def close(self) -> None:
         """Cancel active streams and wait for native runtime shutdown."""

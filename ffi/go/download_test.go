@@ -13,6 +13,20 @@ import (
 func TestDownloadFile(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
+		case "/resume", "/resume-changed":
+			if r.Header.Get("Range") != "bytes=3-7" || r.Header.Get("If-Range") != `"v1"` {
+				http.Error(w, "bad resume headers", http.StatusBadRequest)
+				return
+			}
+			etag := `"v1"`
+			if r.URL.Path == "/resume-changed" {
+				etag = `"other"`
+			}
+			w.Header().Set("ETag", etag)
+			w.Header().Set("Content-Range", "bytes 3-7/8")
+			w.WriteHeader(http.StatusPartialContent)
+			_, _ = w.Write([]byte("plete"))
+			return
 		case "/list":
 			_, _ = w.Write([]byte("#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:1,\none\n#EXTINF:1,\ntwo\n#EXT-X-ENDLIST\n"))
 		case "/manifest":
@@ -50,6 +64,29 @@ func TestDownloadFile(t *testing.T) {
 	got, _ = os.ReadFile(path)
 	if string(got) != "direct" {
 		t.Fatalf("cancel overwrote destination: %q", got)
+	}
+	if err := os.WriteFile(path, []byte("com"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	opts.Progress = nil
+	if err := client.ResumeFile(server.URL+"/resume-changed", path, path, 8, `"v1"`, opts); err == nil {
+		t.Fatal("changed ETag accepted")
+	}
+	got, _ = os.ReadFile(path)
+	if string(got) != "com" {
+		t.Fatalf("changed ETag overwrote prefix: %q", got)
+	}
+	progress = 0
+	opts.Progress = func(n uint64) bool { progress = n; return true }
+	if err := client.ResumeFile(server.URL+"/resume", path, path, 8, `"v1"`, opts); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = os.ReadFile(path)
+	if string(got) != "complete" || progress != 8 {
+		t.Fatalf("resume: %q %d", got, progress)
+	}
+	if err := os.WriteFile(path, []byte("direct"), 0600); err != nil {
+		t.Fatal(err)
 	}
 	opts.Progress = func(uint64) bool { panic("progress panic") }
 	func() {

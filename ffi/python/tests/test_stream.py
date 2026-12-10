@@ -10,6 +10,21 @@ from getmedia import Client, FormatTransport, StreamError, _load_library
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path in ("/resume", "/resume-changed"):
+            assert self.headers.get("Range") == "bytes=3-7"
+            assert self.headers.get("If-Range") == '"v1"'
+            self.send_response(206)
+            self.send_header("Content-Range", "bytes 3-7/8")
+            self.send_header(
+                "ETag", '"other"' if self.path.endswith("changed") else '"v1"'
+            )
+            self.send_header("Content-Length", "5")
+            self.end_headers()
+            try:
+                self.wfile.write(b"plete")
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            return
         if self.path == "/page":
             body = (
                 b"<!doctype html><html><head><title>Fallback</title>"
@@ -66,6 +81,47 @@ def server():
         finally:
             http.shutdown()
             thread.join()
+
+
+def test_resume_checks_etag_and_preserves_partial(server, tmp_path):
+    path = tmp_path / "media"
+    path.write_bytes(b"com")
+    with Client(allow_private_network=True) as client:
+        with pytest.raises(StreamError):
+            client.resume_file(
+                server + "/resume-changed",
+                path,
+                path,
+                total_bytes=8,
+                strong_etag='"v1"',
+            )
+        assert path.read_bytes() == b"com"
+        progress = []
+        client.resume_file(
+            server + "/resume",
+            path,
+            path,
+            total_bytes=8,
+            strong_etag='"v1"',
+            progress=lambda n: progress.append(n) or True,
+        )
+        assert path.read_bytes() == b"complete" and progress[-1] == 8
+        path.write_bytes(b"com")
+        with pytest.raises(StreamError):
+            client.resume_file(
+                server + "/resume",
+                path,
+                path,
+                total_bytes=8,
+                strong_etag='"v1"',
+                progress=lambda _n: False,
+            )
+        assert path.read_bytes() == b"com"
+        with pytest.raises(ValueError):
+            client.resume_file(
+                server + "/resume", path, path, total_bytes=-1, strong_etag='"v1"'
+            )
+    assert [p.name for p in tmp_path.iterdir()] == ["media"]
 
 
 def test_stream_lifecycle_and_network_policy(server):

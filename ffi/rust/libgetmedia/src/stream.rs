@@ -92,6 +92,39 @@ impl Client {
         options: &DownloadOptions,
         progress: Option<&mut dyn FnMut(u64) -> bool>,
     ) -> Result<(), StreamError> {
+        self.download_impl(url, path, options, progress, None)
+    }
+
+    /// Resume from an unchanged partial file associated with `strong_etag` and
+    /// `total_bytes`. The partial and output paths may be the same. The output
+    /// is replaced only after the server validates the range and it completes.
+    pub fn resume_file(
+        &self,
+        url: &str,
+        partial: &Path,
+        output: &Path,
+        total_bytes: u64,
+        strong_etag: &str,
+        options: &DownloadOptions,
+        progress: Option<&mut dyn FnMut(u64) -> bool>,
+    ) -> Result<(), StreamError> {
+        self.download_impl(
+            url,
+            output,
+            options,
+            progress,
+            Some((partial, total_bytes, strong_etag)),
+        )
+    }
+
+    fn download_impl(
+        &self,
+        url: &str,
+        path: &Path,
+        options: &DownloadOptions,
+        progress: Option<&mut dyn FnMut(u64) -> bool>,
+        resume: Option<(&Path, u64, &str)>,
+    ) -> Result<(), StreamError> {
         let url = CString::new(url).map_err(|_| StreamError(2))?;
         let path =
             CString::new(path.to_str().ok_or(StreamError(2))?).map_err(|_| StreamError(2))?;
@@ -123,8 +156,31 @@ impl Client {
             raw.progress = Some(report_progress);
             raw.userdata = (state as *mut ProgressState<'_>).cast();
         }
+        let checkpoint = resume
+            .map(|(partial, total, etag)| {
+                Ok::<_, StreamError>((
+                    CString::new(partial.to_str().ok_or(StreamError(2))?)
+                        .map_err(|_| StreamError(2))?,
+                    total,
+                    CString::new(etag).map_err(|_| StreamError(2))?,
+                ))
+            })
+            .transpose()?;
         let status = unsafe {
-            sys::getmedia_download_file(self.0.as_ptr(), url.as_ptr(), path.as_ptr(), &raw)
+            match checkpoint.as_ref() {
+                Some((partial, total, etag)) => sys::getmedia_download_resume_file(
+                    self.0.as_ptr(),
+                    url.as_ptr(),
+                    partial.as_ptr(),
+                    path.as_ptr(),
+                    *total,
+                    etag.as_ptr(),
+                    &raw,
+                ),
+                None => {
+                    sys::getmedia_download_file(self.0.as_ptr(), url.as_ptr(), path.as_ptr(), &raw)
+                }
+            }
         };
         if let Some(payload) = state.and_then(|state| state.panic) {
             std::panic::resume_unwind(payload);
