@@ -18,7 +18,9 @@ with socket.socket() as listener:
     port = listener.getsockname()[1]
 env = os.environ.copy()
 env["SCCACHE_SERVER_PORT"] = str(port)
-if os.name == "nt":
+if env.get("SCCACHE_DIR"):
+    pass  # Honor an explicit cache directory.
+elif os.name == "nt":
     env["SCCACHE_DIR"] = (
         str(Path(env["LOCALAPPDATA"]) / "Temp" / "sccache")
         if env.get("LOCALAPPDATA")
@@ -70,6 +72,8 @@ try:
                 "-DGETMEDIA_BUILD_TESTS=OFF",
                 "-DGETMEDIA_BUILD_SHARED=OFF",
             ]
+            if env.get("GETMEDIA_CACHE_CHECK_EXPERIMENTAL") == "1":
+                args.append("-DGETMEDIA_EXPERIMENTAL_HTTP=ON")
             if env.get("RAPLACE_EXECUTABLE"):
                 args.append("-DRAPLACE_EXECUTABLE=" + env["RAPLACE_EXECUTABLE"])
             run(*args)

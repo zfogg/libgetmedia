@@ -13,9 +13,9 @@ GETMEDIA_JOBS := $(JOBS)
 export GETMEDIA_SETUP_BUILD_TYPE GETMEDIA_JOBS
 export PROJECT_NAME PROJECT_OWNER REPOSITORY_NAME PROJECT_DESCRIPTION PROJECT_VERSION SYMBOL_PREFIX LIBRARY_NAME CLI_NAME RUST_PACKAGE RUST_SYS_PACKAGE GO_MODULE GO_PACKAGE WITHOUT_RUST WITHOUT_GO WITHOUT_PYTHON DRY_RUN
 
-.PHONY: help setup init configure build test install uninstall clean rebuild clean-deps cache-stats cache-check format format-check check lint benchmark coverage sanitize release version template docs-configure docs docs-check docs-publish docs-c docs-cxx docs-rust docs-go docs-python
+.PHONY: help setup init configure build test install uninstall clean rebuild clean-deps cache-stats cache-check cache-link-check format format-check check lint benchmark coverage sanitize release version template docs-configure docs docs-check docs-publish docs-c docs-cxx docs-rust docs-go docs-python
 help:
-	@echo 'Targets: setup init configure build test install uninstall clean rebuild clean-deps cache-stats cache-check format format-check check lint benchmark sanitize coverage release version template docs docs-check docs-publish docs-c docs-cxx docs-rust docs-go docs-python'
+	@echo 'Targets: setup init configure build test install uninstall clean rebuild clean-deps cache-stats cache-check cache-link-check format format-check check lint benchmark sanitize coverage release version template docs docs-check docs-publish docs-c docs-cxx docs-rust docs-go docs-python'
 	@echo 'Options: BUILD_TYPE=Debug BUILD_DIR=build/Debug PREFIX=/usr/local JOBS=2 CMAKE_ARGS=...'
 
 configure:
@@ -54,6 +54,8 @@ cache-stats:
 
 cache-check:
 	$(PYTHON) scripts/check-sccache.py
+cache-link-check:
+	$(PYTHON) scripts/check-link-cache.py
 ifeq ($(OS),Windows_NT)
 setup:
 	powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-deps.ps1

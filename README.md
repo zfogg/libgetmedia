@@ -128,6 +128,14 @@ clean` removes the selected build directory and keeps the cache; `make
 clean-deps` explicitly removes the entire dependency cache. Compiler caching
 uses the shared cmake-utils launcher, preferring sccache to ccache.
 
+On Linux, the build prefers mold when available and respects an explicit
+`CMAKE_LINKER_TYPE`. `make cache-check` verifies compiler cache hits; set
+`GETMEDIA_CACHE_CHECK_EXPERIMENTAL=1` to include the media sources. sccache's
+distributed ThinLTO backend caching requires compatible Clang and LLD, rather
+than mold. With those tools and an sccache supporting `--dtlto`, run
+`make cache-link-check` to verify LLVM IR backend hits during a clean relink.
+This caches link-time compilation, not the final linked binary.
+
 Raplace is built once as a host executable in the Release dependency cache,
 including its Cargo download cache. Set `RAPLACE_EXECUTABLE` to an existing
 host binary to skip its Cargo bootstrap; `GETMEDIA_HOST_TARGET_DIR` and

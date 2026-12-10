@@ -154,7 +154,7 @@ jobs:
         shell: bash
         run: |
           sudo apt-get update
-          sudo apt-get install -y llvm-20-dev libclang-20-dev
+          sudo apt-get install -y llvm-20-dev libclang-20-dev libcurl4-openssl-dev libuv1-dev libxml2-dev pkg-config mold
           echo 'RECAST_LLVM_DEV_ROOT=/usr/lib/llvm-20' >> "$GITHUB_ENV"
       - name: Locate LLVM development libraries for Recast
         if: runner.os == 'macOS'
@@ -181,6 +181,7 @@ jobs:
           -DGETMEDIA_BUILD_RUST=${{ matrix.bindings }}
           -DGETMEDIA_BUILD_GO=${{ matrix.bindings }}
           -DGETMEDIA_BUILD_PYTHON=${{ matrix.bindings }}
+          -DGETMEDIA_EXPERIMENTAL_HTTP=${{ runner.os == 'Linux' && 'ON' || 'OFF' }}
           -DGETMEDIA_ENABLE_ASAN=${{ matrix.sanitizer }}
           -DGETMEDIA_ENABLE_UBSAN=${{ matrix.sanitizer }}
           -DGETMEDIA_WARNINGS_AS_ERRORS=ON
@@ -191,7 +192,7 @@ jobs:
       - run: ctest --test-dir build/ci --output-on-failure --output-junit test-results.xml --parallel 2
       - name: Verify compiler-cache hits in clean build trees
         if: matrix.name == 'linux-debug-both'
-        run: python scripts/check-sccache.py
+        run: GETMEDIA_CACHE_CHECK_EXPERIMENTAL=1 python scripts/check-sccache.py
       - name: Compiler-cache statistics
         run: sccache --show-stats
 
