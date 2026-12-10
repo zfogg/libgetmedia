@@ -115,6 +115,7 @@ function(getmedia_library target kind exported)
         src/runtime/runtime.c
         src/media/stream.c
         src/media/hls/download.c
+        src/media/hls/live.c
         src/media/dash/manifest.c
         src/media/extract.c
         src/media/download.c)

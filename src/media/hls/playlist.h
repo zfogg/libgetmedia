@@ -18,6 +18,7 @@ typedef struct getmedia_hls_playlist {
   getmedia_hls_segment *segments;
   size_t count;
   unsigned long long media_sequence;
+  int has_media_sequence;
   double target_duration;
   int end_list;
 } getmedia_hls_playlist;

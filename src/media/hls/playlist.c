@@ -298,6 +298,7 @@ getmedia_hls_status getmedia_hls_parse(const char *data, size_t length,
       if (sequence_seen || media_seen || !integer(n, &p->media_sequence))
         goto fail;
       sequence_seen = 1;
+      p->has_media_sequence = 1;
     } else if (starts(l, "#EXT-X-TARGETDURATION:")) {
       line n = {l.ptr + 22, l.len - 22};
       unsigned long long value;

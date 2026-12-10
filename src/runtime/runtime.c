@@ -43,6 +43,15 @@ void gm_runtime_retain(gm_runtime *runtime) {
     atomic_fetch_add_explicit(&runtime->refs, 1, memory_order_relaxed);
 }
 
+int gm_runtime_is_stopping(gm_runtime *runtime) {
+  if (!runtime)
+    return 1;
+  uv_mutex_lock(&runtime->mutex);
+  int stopping = runtime->stopping;
+  uv_mutex_unlock(&runtime->mutex);
+  return stopping;
+}
+
 void gm_runtime_release(gm_runtime *runtime) {
   if (!runtime)
     return;

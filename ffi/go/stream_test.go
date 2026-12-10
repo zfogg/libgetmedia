@@ -9,14 +9,30 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 )
 
 func TestStream(t *testing.T) {
 	payload := bytes.Repeat([]byte("media bytes"), 100000)
+	var liveRefreshCount atomic.Int32
+	refreshStarted := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
+		case "/slow-live.m3u8":
+			if n := liveRefreshCount.Add(1); n > 1 {
+				if n == 2 {
+					close(refreshStarted)
+				}
+				<-r.Context().Done()
+				return
+			}
+			_, _ = w.Write([]byte("#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:1\n"))
+			return
+		case "/empty-live.m3u8":
+			_, _ = w.Write([]byte("#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXT-X-MEDIA-SEQUENCE:1\n"))
+			return
 		case "/list.m3u8":
 			_, _ = w.Write([]byte("#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:1,\none\n#EXTINF:1,\ntwo\n#EXT-X-ENDLIST\n"))
 			return
@@ -62,6 +78,69 @@ func TestStream(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer client.Close()
+	liveCtx, liveCancel := context.WithCancel(context.Background())
+	live, err := client.OpenHLS(liveCtx, server.URL+"/empty-live.m3u8", 5000, 1, 1024)
+	if err != nil {
+		t.Fatal(err)
+	}
+	liveResult := make(chan error, 1)
+	go func() { _, err := live.Read(make([]byte, 32)); liveResult <- err }()
+	time.Sleep(30 * time.Millisecond)
+	liveCancel()
+	select {
+	case err := <-liveResult:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("live cancel: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("live cancel did not wake reader")
+	}
+	_ = live.Close()
+	fetchCtx, fetchCancel := context.WithCancel(context.Background())
+	defer fetchCancel()
+	fetchStream, err := client.OpenHLS(fetchCtx, server.URL+"/slow-live.m3u8", 5000, 1, 1024)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fetchResult := make(chan error, 1)
+	go func() { _, err := fetchStream.Read(make([]byte, 32)); fetchResult <- err }()
+	select {
+	case <-refreshStarted:
+	case <-time.After(3 * time.Second):
+		t.Fatal("live refresh did not start")
+	}
+	fetchCancel()
+	select {
+	case err := <-fetchResult:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("live refresh cancel: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("live refresh cancellation did not wake reader")
+	}
+	_ = fetchStream.Close()
+	shutdownClient, err := NewClient(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shutdownStream, err := shutdownClient.OpenHLS(context.Background(), server.URL+"/empty-live.m3u8", 5000, 1, 1024)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shutdownResult := make(chan error, 1)
+	go func() { _, err := shutdownStream.Read(make([]byte, 32)); shutdownResult <- err }()
+	time.Sleep(30 * time.Millisecond)
+	_ = shutdownClient.Close()
+	select {
+	case err := <-shutdownResult:
+		var status *StreamError
+		if !errors.As(err, &status) || status.Status != 3 {
+			t.Fatalf("live context shutdown: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("live context shutdown did not wake reader")
+	}
+	_ = shutdownStream.Close()
 	s, err = client.Open(context.Background(), server.URL, 5000, 16384)
 	if err != nil {
 		t.Fatal(err)

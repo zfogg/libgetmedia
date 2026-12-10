@@ -108,8 +108,32 @@ int main(int argc, char **argv) {
   CHECK(snprintf(playlist, sizeof(playlist), "%shls/live.m3u8", argv[1]) <
         (int)sizeof(playlist));
   CHECK(getmedia_hls_stream_open_url(context, playlist, 5000, 2, 1024, &hls) ==
+        GETMEDIA_STREAM_OK);
+  total = 0;
+  while ((status = getmedia_hls_stream_read(hls, bytes + total,
+                                            sizeof(bytes) - total, &count)) ==
+         GETMEDIA_STREAM_OK)
+    total += count;
+  CHECK(status == GETMEDIA_STREAM_EOF && total == 12 &&
+        !memcmp(bytes, "first-second", total));
+  getmedia_hls_stream_close(hls);
+  CHECK(snprintf(playlist, sizeof(playlist), "%shls/no-seq-live.m3u8",
+                 argv[1]) < (int)sizeof(playlist));
+  CHECK(getmedia_hls_stream_open_url(context, playlist, 5000, 2, 1024, &hls) ==
             GETMEDIA_STREAM_UNSUPPORTED &&
         !hls);
+  CHECK(snprintf(playlist, sizeof(playlist), "%shls/gap.m3u8", argv[1]) <
+        (int)sizeof(playlist));
+  CHECK(getmedia_hls_stream_open_url(context, playlist, 5000, 2, 1024, &hls) ==
+        GETMEDIA_STREAM_OK);
+  total = 0;
+  while ((status = getmedia_hls_stream_read(hls, bytes + total,
+                                            sizeof(bytes) - total, &count)) ==
+         GETMEDIA_STREAM_OK)
+    total += count;
+  CHECK(status == GETMEDIA_STREAM_NETWORK_ERROR && total == 6 &&
+        !memcmp(bytes, "first-", total));
+  getmedia_hls_stream_close(hls);
   CHECK(snprintf(playlist, sizeof(playlist), "%shls/manifest.mpd", argv[1]) <
         (int)sizeof(playlist));
   getmedia_dash_stream *dash = NULL;

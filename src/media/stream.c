@@ -2,6 +2,7 @@
 #include "context.h"
 #include "dash/manifest.h"
 #include "hls/download.h"
+#include "hls/live.h"
 #include <getmedia/stream.h>
 #include <limits.h>
 #include <stdatomic.h>
@@ -11,6 +12,7 @@
 struct getmedia_hls_stream {
   atomic_uint refs;
   gm_hls_download *download;
+  gm_hls_live *live;
 };
 
 static getmedia_stream_status transport_status(CURLcode error) {
@@ -216,11 +218,21 @@ segmented_stream_open(getmedia_context *context, const char *url,
     curl_free(variant_url);
     return GETMEDIA_STREAM_INTERNAL_ERROR;
   }
-  parsed = gm_hls_download_create(context->runtime, base_url, playlist,
-                                  parallelism, max_segment_bytes,
-                                  (long)timeout_ms, &stream->download);
+  getmedia_stream_status live_status = GETMEDIA_STREAM_OK;
+  if (!dash && !playlist->end_list)
+    live_status =
+        gm_hls_live_create(context->runtime, base_url, playlist, timeout_ms,
+                           parallelism, max_segment_bytes, &stream->live);
+  else
+    parsed = gm_hls_download_create(context->runtime, base_url, playlist,
+                                    parallelism, max_segment_bytes,
+                                    (long)timeout_ms, &stream->download);
   curl_free(variant_url);
   getmedia_hls_playlist_free(playlist);
+  if (live_status != GETMEDIA_STREAM_OK) {
+    free(stream);
+    return live_status;
+  }
   if (parsed != GETMEDIA_HLS_OK) {
     free(stream);
     if (parsed == GETMEDIA_HLS_UNSUPPORTED)
@@ -257,6 +269,12 @@ getmedia_stream_status getmedia_hls_stream_read(getmedia_hls_stream *stream,
   if (!stream || !buffer || !capacity || !read_count)
     return GETMEDIA_STREAM_INVALID_ARGUMENT;
   getmedia_hls_stream_retain(stream);
+  if (stream->live) {
+    getmedia_stream_status status =
+        gm_hls_live_read(stream->live, buffer, capacity, read_count);
+    getmedia_hls_stream_release(stream);
+    return status;
+  }
   CURLcode error = CURLE_OK;
   int result = gm_hls_download_read(stream->download, buffer, capacity,
                                     read_count, &error);
@@ -276,14 +294,20 @@ void getmedia_hls_stream_retain(getmedia_hls_stream *stream) {
 void getmedia_hls_stream_release(getmedia_hls_stream *stream) {
   if (stream &&
       atomic_fetch_sub_explicit(&stream->refs, 1, memory_order_acq_rel) == 1) {
-    gm_hls_download_close(stream->download);
+    if (stream->live)
+      gm_hls_live_close(stream->live);
+    else
+      gm_hls_download_close(stream->download);
     free(stream);
   }
 }
 
 void getmedia_hls_stream_close(getmedia_hls_stream *stream) {
   if (stream) {
-    gm_hls_download_cancel(stream->download);
+    if (stream->live)
+      gm_hls_live_cancel(stream->live);
+    else
+      gm_hls_download_cancel(stream->download);
     getmedia_hls_stream_release(stream);
   }
 }

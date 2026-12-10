@@ -68,10 +68,12 @@ GETMEDIA_EXPORT void getmedia_stream_close(getmedia_stream *stream);
 
 /* Fetch and parse a media playlist synchronously (maximum 1 MiB and 10000
  * segments), then schedule bounded parallel segment downloads. Currently only
- * unencrypted VOD media playlists without discontinuities are supported,
+ * unencrypted media playlists without discontinuities are supported,
  * including initialization maps and byte-range segments;
  * one-level masters select the highest bandwidth variant that does not use
- * separate audio/video groups. Live playlists return UNSUPPORTED. Segment
+ * separate audio/video groups. Live playlists require MEDIA-SEQUENCE and a
+ * stable initialization map, and refresh until ENDLIST; falling behind the
+ * available media sequence is an error. Segment
  * response memory is bounded by parallelism * max_segment_bytes. The caller
  * must serialize context close with this call; timeout_ms applies to each HTTP
  * request. */

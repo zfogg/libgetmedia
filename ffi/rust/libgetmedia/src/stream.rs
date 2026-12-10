@@ -163,7 +163,7 @@ impl Client {
             .ok_or(StreamError(6))
     }
 
-    /// Fetches an HLS VOD playlist synchronously, then streams ordered segments.
+    /// Fetches an HLS playlist synchronously, then streams ordered segments.
     pub fn open_hls(
         &self,
         url: &str,

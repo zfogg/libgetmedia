@@ -125,7 +125,7 @@ func newStream(ctx context.Context, handle unsafe.Pointer, segmented bool) (*Str
 	return s, nil
 }
 
-// OpenHLS fetches an unencrypted VOD media playlist and opens an ordered stream.
+// OpenHLS fetches an unencrypted media playlist and opens an ordered stream.
 // Playlist fetching is synchronous and uses timeoutMS; cancellation takes effect
 // after the native open returns. Separate audio/video groups are unsupported.
 func (c *Client) OpenHLS(ctx context.Context, url string, timeoutMS uint32, parallelism int, maxSegmentBytes int) (*Stream, error) {

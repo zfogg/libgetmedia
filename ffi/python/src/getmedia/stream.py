@@ -256,7 +256,7 @@ class Client:
         parallelism: int = 4,
         max_segment_bytes: int = 8 * 1024 * 1024,
     ) -> Stream:
-        """Fetch a VOD media playlist and open its ordered segment stream.
+        """Fetch a media playlist and open its ordered segment stream.
 
         This call blocks while the playlist is fetched. Live, encrypted,
         and discontinuous playlists are not yet supported.

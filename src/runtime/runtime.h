@@ -20,6 +20,8 @@ int gm_runtime_create(int allow_private, gm_runtime **out);
 void gm_runtime_retain(gm_runtime *runtime);
 void gm_runtime_release(gm_runtime *runtime);
 int gm_runtime_is_loop_thread(gm_runtime *runtime);
+/* Thread-safe shutdown observation for retained runtime users. */
+int gm_runtime_is_stopping(gm_runtime *runtime);
 /* Copies url. Accepted work invokes done exactly once, possibly before return.
  * max_bytes bounds retained response data. The returned task is caller-owned.
  */
