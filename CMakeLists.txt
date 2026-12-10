@@ -86,7 +86,8 @@ raplace_add_target(
   version.h)
 
 function(getmedia_library target kind exported)
-  add_library(${target} ${kind} src/lib.c src/version.c)
+  add_library(
+    ${target} ${kind} src/lib.c src/version.c src/media/hls/playlist.c)
   target_include_directories(
     ${target}
     PRIVATE "${PROJECT_SOURCE_DIR}/deps/recast/include")
@@ -215,6 +216,10 @@ if(GETMEDIA_BUILD_TESTS OR GETMEDIA_BUILD_BENCHMARKS)
   include(cmake/Testing.cmake)
 endif()
 if(GETMEDIA_BUILD_TESTS)
+  add_executable(getmedia-hls-test tests/unit/hls_playlist.c
+                 src/media/hls/playlist.c)
+  getmedia_configure_target(getmedia-hls-test)
+  add_test(NAME hls-playlist COMMAND getmedia-hls-test)
   add_executable(libgetmedia-test tests/unit/test.c)
   getmedia_configure_target(libgetmedia-test)
   target_link_libraries(libgetmedia-test PRIVATE ${default_library})

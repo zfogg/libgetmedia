@@ -1,0 +1,189 @@
+#include "playlist.h"
+
+#include <limits.h>
+#include <math.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct line {
+  const char *ptr;
+  size_t len;
+} line;
+
+static int equals(line value, const char *text) {
+  size_t len = strlen(text);
+  return value.len == len && memcmp(value.ptr, text, len) == 0;
+}
+
+static int starts(line value, const char *text) {
+  size_t len = strlen(text);
+  return value.len >= len && memcmp(value.ptr, text, len) == 0;
+}
+
+static int number(line value, double *out) {
+  /* HLS decimal-floating-point is ASCII decimal, never locale-dependent. */
+  double result = 0, factor = 0.1;
+  size_t i = 0;
+  int digits = 0;
+  while (i < value.len && value.ptr[i] >= '0' && value.ptr[i] <= '9') {
+    result = result * 10 + (value.ptr[i++] - '0');
+    digits = 1;
+  }
+  if (i < value.len && value.ptr[i] == '.') {
+    ++i;
+    while (i < value.len && value.ptr[i] >= '0' && value.ptr[i] <= '9') {
+      result += (value.ptr[i++] - '0') * factor;
+      factor *= 0.1;
+      digits = 1;
+    }
+  }
+  if (!digits || i != value.len || !isfinite(result))
+    return 0;
+  *out = result;
+  return 1;
+}
+
+static int integer(line value, unsigned long long *out) {
+  unsigned long long result = 0;
+  if (!value.len)
+    return 0;
+  for (size_t i = 0; i < value.len; ++i) {
+    unsigned digit = (unsigned)(value.ptr[i] - '0');
+    if (digit > 9 || result > (ULLONG_MAX - digit) / 10)
+      return 0;
+    result = result * 10 + digit;
+  }
+  *out = result;
+  return 1;
+}
+
+void getmedia_hls_playlist_free(getmedia_hls_playlist *playlist) {
+  if (!playlist)
+    return;
+  for (size_t i = 0; i < playlist->count; ++i)
+    free(playlist->segments[i].uri);
+  free(playlist->segments);
+  free(playlist);
+}
+
+getmedia_hls_status getmedia_hls_parse(const char *data, size_t length,
+                                       size_t max_segments,
+                                       getmedia_hls_playlist **out) {
+  if (!out)
+    return GETMEDIA_HLS_INVALID;
+  *out = NULL;
+  if (!data || !length || memchr(data, '\0', length))
+    return GETMEDIA_HLS_INVALID;
+  getmedia_hls_playlist *p = calloc(1, sizeof(*p));
+  if (!p)
+    return GETMEDIA_HLS_NOMEM;
+  getmedia_hls_status status = GETMEDIA_HLS_INVALID;
+  size_t offset = 0, line_number = 0, capacity = 0;
+  double duration = 0;
+  int pending = 0, sequence_seen = 0, target_seen = 0, ended = 0;
+  unsigned discontinuity = 0;
+  while (offset < length) {
+    size_t start = offset;
+    while (offset < length && data[offset] != '\n')
+      ++offset;
+    line l = {data + start, offset - start};
+    if (offset < length)
+      ++offset;
+    if (l.len && l.ptr[l.len - 1] == '\r')
+      --l.len;
+    if (++line_number == 1) {
+      if (!equals(l, "#EXTM3U"))
+        goto fail;
+      continue;
+    }
+    if (!l.len)
+      continue;
+    if (ended)
+      goto fail;
+    if (starts(l, "#EXTINF:")) {
+      if (pending)
+        goto fail;
+      line n = {l.ptr + 8, l.len - 8};
+      const char *comma = memchr(n.ptr, ',', n.len);
+      if (!comma)
+        goto fail;
+      n.len = (size_t)(comma - n.ptr);
+      if (!number(n, &duration))
+        goto fail;
+      pending = 1;
+    } else if (starts(l, "#EXT-X-MEDIA-SEQUENCE:")) {
+      line n = {l.ptr + 22, l.len - 22};
+      if (sequence_seen || p->count || !integer(n, &p->media_sequence))
+        goto fail;
+      sequence_seen = 1;
+    } else if (starts(l, "#EXT-X-TARGETDURATION:")) {
+      line n = {l.ptr + 22, l.len - 22};
+      unsigned long long value;
+      if (target_seen || !integer(n, &value) || !value)
+        goto fail;
+      p->target_duration = (double)value;
+      target_seen = 1;
+    } else if (equals(l, "#EXT-X-DISCONTINUITY")) {
+      if (discontinuity == UINT_MAX)
+        goto fail;
+      ++discontinuity;
+    } else if (equals(l, "#EXT-X-ENDLIST")) {
+      if (pending)
+        goto fail;
+      p->end_list = ended = 1;
+    } else if (starts(l, "#EXT-X-KEY:") || starts(l, "#EXT-X-MAP:") ||
+               starts(l, "#EXT-X-BYTERANGE:") ||
+               starts(l, "#EXT-X-STREAM-INF:") ||
+               starts(l, "#EXT-X-I-FRAME-STREAM-INF:") ||
+               starts(l, "#EXT-X-PART:") || starts(l, "#EXT-X-SKIP:") ||
+               starts(l, "#EXT-X-DEFINE:") || equals(l, "#EXT-X-GAP")) {
+      status = GETMEDIA_HLS_UNSUPPORTED;
+      goto fail;
+    } else if (l.ptr[0] != '#') {
+      if (!pending)
+        goto fail;
+      if (p->count == max_segments) {
+        status = GETMEDIA_HLS_LIMIT;
+        goto fail;
+      }
+      if (p->count == capacity) {
+        size_t next = capacity ? capacity * 2 : 8;
+        if (next < capacity || next > max_segments)
+          next = max_segments;
+        if (next > SIZE_MAX / sizeof(*p->segments)) {
+          status = GETMEDIA_HLS_LIMIT;
+          goto fail;
+        }
+        void *mem = realloc(p->segments, next * sizeof(*p->segments));
+        if (!mem) {
+          status = GETMEDIA_HLS_NOMEM;
+          goto fail;
+        }
+        p->segments = mem;
+        capacity = next;
+      }
+      if (l.len == SIZE_MAX) {
+        status = GETMEDIA_HLS_LIMIT;
+        goto fail;
+      }
+      char *uri = malloc(l.len + 1);
+      if (!uri) {
+        status = GETMEDIA_HLS_NOMEM;
+        goto fail;
+      }
+      memcpy(uri, l.ptr, l.len);
+      uri[l.len] = '\0';
+      p->segments[p->count++] =
+          (getmedia_hls_segment){uri, duration, discontinuity};
+      pending = 0;
+    }
+  }
+  if (pending || !target_seen)
+    goto fail;
+  *out = p;
+  return GETMEDIA_HLS_OK;
+fail:
+  getmedia_hls_playlist_free(p);
+  return status;
+}
