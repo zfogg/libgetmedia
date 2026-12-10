@@ -53,6 +53,8 @@ static void finish(gm_http_request *request, CURLcode result) {
   gm_http *http = request->http;
   long status = 0;
   curl_easy_getinfo(request->easy, CURLINFO_RESPONSE_CODE, &status);
+  if (result == CURLE_OK && (status < 200 || status >= 300))
+    result = CURLE_HTTP_RETURNED_ERROR;
   curl_multi_remove_handle(http->multi, request->easy);
   gm_http_request **link = &http->requests;
   while (*link && *link != request)
@@ -154,6 +156,11 @@ static int set_timer(CURLM *multi, long timeout_ms, void *user) {
 
 static size_t write_cb(char *data, size_t size, size_t count, void *user) {
   gm_http_request *request = user;
+  long status = 0;
+  if (curl_easy_getinfo(request->easy, CURLINFO_RESPONSE_CODE, &status) !=
+          CURLE_OK ||
+      status < 200 || status >= 300)
+    return 0;
   if (size && count > SIZE_MAX / size)
     return 0;
   size_t length = size * count;

@@ -49,6 +49,15 @@ int main(int argc, char **argv) {
             GETMEDIA_STREAM_NETWORK_ERROR &&
         count == 0);
   getmedia_stream_close(stream);
+  char redirect[1024];
+  CHECK(snprintf(redirect, sizeof(redirect), "%sredirect", argv[1]) <
+        (int)sizeof(redirect));
+  CHECK(getmedia_stream_open_url(context, redirect, 5000, 16384, &stream) ==
+        GETMEDIA_STREAM_OK);
+  CHECK(getmedia_stream_read(stream, bytes, sizeof(bytes), &count) ==
+            GETMEDIA_STREAM_NETWORK_ERROR &&
+        count == 0);
+  getmedia_stream_close(stream);
   char slow[1024];
   CHECK(snprintf(slow, sizeof(slow), "%sslow", argv[1]) < (int)sizeof(slow));
   CHECK(getmedia_stream_open_url(context, slow, 5000, 16384, &stream) ==

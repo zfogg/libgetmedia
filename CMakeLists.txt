@@ -98,7 +98,8 @@ function(getmedia_library target kind exported)
     target_sources(
       ${target}
       PRIVATE
-        src/network/http/curl_uv.c src/runtime/runtime.c src/media/stream.c)
+        src/network/http/curl_uv.c src/runtime/runtime.c src/media/stream.c
+        src/media/hls/download.c)
     target_link_libraries(
       ${target}
       PRIVATE PkgConfig::GETMEDIA_CURL PkgConfig::GETMEDIA_UV)
@@ -286,6 +287,24 @@ if(GETMEDIA_BUILD_TESTS)
         "${PROJECT_SOURCE_DIR}/tests/integration/http_transport.py"
         "$<TARGET_FILE:getmedia-runtime-test>")
     set_tests_properties(managed-runtime PROPERTIES TIMEOUT 30)
+    add_executable(
+      getmedia-hls-download-test tests/integration/hls_download.c
+      src/media/hls/playlist.c src/media/hls/download.c src/runtime/runtime.c
+      src/network/http/curl_uv.c)
+    getmedia_configure_target(getmedia-hls-download-test)
+    target_link_libraries(
+      getmedia-hls-download-test
+      PRIVATE PkgConfig::GETMEDIA_CURL PkgConfig::GETMEDIA_UV)
+    if(UNIX)
+      target_compile_definitions(getmedia-hls-download-test PRIVATE _GNU_SOURCE)
+    endif()
+    add_test(
+      NAME hls-download
+      COMMAND
+        "${Python3_EXECUTABLE}"
+        "${PROJECT_SOURCE_DIR}/tests/integration/http_transport.py"
+        "$<TARGET_FILE:getmedia-hls-download-test>")
+    set_tests_properties(hls-download PROPERTIES TIMEOUT 30)
     add_executable(
       getmedia-public-stream-test tests/integration/public_stream.c)
     getmedia_configure_target(getmedia-public-stream-test)

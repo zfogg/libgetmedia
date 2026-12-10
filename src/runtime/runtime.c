@@ -36,7 +36,14 @@ struct gm_runtime {
   int ready, failed, stopping, allow_private;
 };
 
-static void runtime_release(gm_runtime *runtime) {
+void gm_runtime_retain(gm_runtime *runtime) {
+  if (runtime)
+    atomic_fetch_add_explicit(&runtime->refs, 1, memory_order_relaxed);
+}
+
+void gm_runtime_release(gm_runtime *runtime) {
+  if (!runtime)
+    return;
   if (atomic_fetch_sub_explicit(&runtime->refs, 1, memory_order_acq_rel) == 1) {
     uv_cond_destroy(&runtime->ready_cond);
     uv_mutex_destroy(&runtime->mutex);
@@ -60,7 +67,7 @@ void gm_task_release(gm_task *task) {
       uv_mutex_destroy(&task->stream_mutex);
     }
     free(task);
-    runtime_release(runtime);
+    gm_runtime_release(runtime);
   }
 }
 
@@ -235,7 +242,7 @@ int gm_runtime_create(int allow_private, gm_runtime **out) {
     return -1;
   }
   if (uv_thread_create(&runtime->thread, thread_main, runtime)) {
-    runtime_release(runtime);
+    gm_runtime_release(runtime);
     return -1;
   }
   uv_mutex_lock(&runtime->mutex);
@@ -245,7 +252,7 @@ int gm_runtime_create(int allow_private, gm_runtime **out) {
   uv_mutex_unlock(&runtime->mutex);
   if (failed) {
     uv_thread_join(&runtime->thread);
-    runtime_release(runtime);
+    gm_runtime_release(runtime);
     return -1;
   }
   *out = runtime;
@@ -391,6 +398,13 @@ int gm_runtime_close(gm_runtime *runtime) {
   uv_async_send(&runtime->wake);
   uv_mutex_unlock(&runtime->mutex);
   uv_thread_join(&runtime->thread);
-  runtime_release(runtime);
+  gm_runtime_release(runtime);
   return 0;
+}
+
+int gm_runtime_is_loop_thread(gm_runtime *runtime) {
+  if (!runtime)
+    return 0;
+  uv_thread_t self = uv_thread_self();
+  return uv_thread_equal(&self, &runtime->thread);
 }

@@ -9,14 +9,43 @@ import threading
 import time
 
 
+second_started = threading.Event()
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path == "/missing":
+        if self.path == "/redirect":
+            self.send_response(302)
+            self.send_header("Location", "/")
+            self.end_headers()
+            self.wfile.write(b"not media")
+            return
+        if self.path == "/hls/first":
+            if not second_started.wait(3):
+                self.send_error(500, "second request did not run concurrently")
+                return
+            body = b"first-"
+        elif self.path == "/hls/second":
+            second_started.set()
+            body = b"second-"
+        elif self.path == "/hls/third":
+            body = b"third"
+        elif self.path == "/hls/large":
+            body = b"x" * 2048
+        elif self.path == "/hls/wait":
+            time.sleep(0.5)
+            body = b"late"
+        else:
+            body = None
+        if self.path in ("/missing", "/hls/missing"):
             self.send_error(404)
             return
         if self.path == "/slow":
             time.sleep(0.3)
-        body = (bytes(range(251)) * 9000) if self.path == "/large" else b"hello media"
+        if body is None:
+            body = (
+                (bytes(range(251)) * 9000) if self.path == "/large" else b"hello media"
+            )
         try:
             self.send_response(200)
             self.send_header("Content-Length", str(len(body)))

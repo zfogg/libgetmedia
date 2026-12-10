@@ -14,6 +14,11 @@ typedef void (*gm_task_done_fn)(gm_task *task, CURLcode code, long status,
                                 void *user);
 
 int gm_runtime_create(int allow_private, gm_runtime **out);
+/* Internal references keep the runtime allocation alive after close. They do
+ * not keep it open or permit submissions after close. */
+void gm_runtime_retain(gm_runtime *runtime);
+void gm_runtime_release(gm_runtime *runtime);
+int gm_runtime_is_loop_thread(gm_runtime *runtime);
 /* Copies url. Accepted work invokes done exactly once, possibly before return.
  * max_bytes bounds retained response data. The returned task is caller-owned.
  */
