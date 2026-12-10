@@ -57,7 +57,74 @@ impl Client {
         if status != 0 {
             return Err(StreamError(status));
         }
-        NonNull::new(handle).map(Stream).ok_or(StreamError(6))
+        NonNull::new(handle)
+            .map(|h| Stream(StreamHandle::Direct(h)))
+            .ok_or(StreamError(6))
+    }
+
+    /// Fetches an HLS VOD playlist synchronously, then streams ordered segments.
+    pub fn open_hls(
+        &self,
+        url: &str,
+        timeout_ms: u32,
+        parallelism: u32,
+        max_segment_bytes: usize,
+    ) -> Result<Stream, StreamError> {
+        let url = CString::new(url).map_err(|_| StreamError(2))?;
+        let mut handle = std::ptr::null_mut();
+        let status = unsafe {
+            sys::getmedia_hls_stream_open_url(
+                self.0.as_ptr(),
+                url.as_ptr(),
+                timeout_ms,
+                parallelism,
+                max_segment_bytes,
+                &mut handle,
+            )
+        };
+        if status != 0 {
+            return Err(StreamError(status));
+        }
+        NonNull::new(handle)
+            .map(|h| Stream(StreamHandle::Segmented(h)))
+            .ok_or(StreamError(6))
+    }
+
+    /// Fetches a static SegmentList MPD and opens one selected representation.
+    /// None chooses the first representation; separate tracks are not muxed.
+    pub fn open_dash(
+        &self,
+        url: &str,
+        representation_id: Option<&str>,
+        timeout_ms: u32,
+        parallelism: u32,
+        max_segment_bytes: usize,
+    ) -> Result<Stream, StreamError> {
+        let url = CString::new(url).map_err(|_| StreamError(2))?;
+        let representation = representation_id
+            .map(CString::new)
+            .transpose()
+            .map_err(|_| StreamError(2))?;
+        let mut handle = std::ptr::null_mut();
+        let status = unsafe {
+            sys::getmedia_dash_stream_open_url(
+                self.0.as_ptr(),
+                url.as_ptr(),
+                representation
+                    .as_ref()
+                    .map_or(std::ptr::null(), |v| v.as_ptr()),
+                timeout_ms,
+                parallelism,
+                max_segment_bytes,
+                &mut handle,
+            )
+        };
+        if status != 0 {
+            return Err(StreamError(status));
+        }
+        NonNull::new(handle)
+            .map(|h| Stream(StreamHandle::Segmented(h)))
+            .ok_or(StreamError(6))
     }
 }
 impl Drop for Client {
@@ -67,7 +134,12 @@ impl Drop for Client {
 }
 
 /// A bounded, blocking `Read` stream. Dropping it cancels the transfer.
-pub struct Stream(NonNull<sys::StreamHandle>);
+#[derive(Clone, Copy)]
+enum StreamHandle {
+    Direct(NonNull<sys::StreamHandle>),
+    Segmented(NonNull<sys::SegmentedStreamHandle>),
+}
+pub struct Stream(StreamHandle);
 // Native task handles can move across threads; &mut self serializes reads.
 unsafe impl Send for Stream {}
 impl io::Read for Stream {
@@ -77,12 +149,20 @@ impl io::Read for Stream {
         }
         let mut count = 0;
         let status = unsafe {
-            sys::getmedia_stream_read(
-                self.0.as_ptr(),
-                buffer.as_mut_ptr().cast(),
-                buffer.len(),
-                &mut count,
-            )
+            match self.0 {
+                StreamHandle::Direct(handle) => sys::getmedia_stream_read(
+                    handle.as_ptr(),
+                    buffer.as_mut_ptr().cast(),
+                    buffer.len(),
+                    &mut count,
+                ),
+                StreamHandle::Segmented(handle) => sys::getmedia_hls_stream_read(
+                    handle.as_ptr(),
+                    buffer.as_mut_ptr().cast(),
+                    buffer.len(),
+                    &mut count,
+                ),
+            }
         };
         match status {
             0 => Ok(count),
@@ -98,6 +178,11 @@ impl io::Read for Stream {
 }
 impl Drop for Stream {
     fn drop(&mut self) {
-        unsafe { sys::getmedia_stream_close(self.0.as_ptr()) }
+        unsafe {
+            match self.0 {
+                StreamHandle::Direct(handle) => sys::getmedia_stream_close(handle.as_ptr()),
+                StreamHandle::Segmented(handle) => sys::getmedia_hls_stream_close(handle.as_ptr()),
+            }
+        }
     }
 }

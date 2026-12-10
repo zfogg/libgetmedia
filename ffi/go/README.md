@@ -19,6 +19,12 @@ _, err = io.Copy(destination, stream)
 return err
 ```
 
+`OpenHLS` and `OpenDASH` open bounded segmented streams; `OpenDASH` accepts an
+optional representation ID and returns one track. Fetching a manifest during
+open is synchronous: its native timeout applies, and context cancellation is
+observed when open returns. Once open, cancellation wakes blocked reads. Only
+unencrypted VOD HLS and static SegmentList DASH are supported.
+
 `Stream` implements `io.ReadCloser`, permits one reader at a time, and can be
 closed concurrently with a read. Context cancellation closes the stream and
 wakes pending reads. Local and private network destinations require an explicit

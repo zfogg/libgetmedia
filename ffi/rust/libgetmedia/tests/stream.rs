@@ -57,3 +57,56 @@ fn context_shutdown_cancels_stream() {
     drop(stream);
     server.join().unwrap();
 }
+
+fn segmented_server(dash: bool) -> (String, thread::JoinHandle<()>) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let worker = thread::spawn(move || {
+        for _ in 0..3 {
+            let (mut socket, _) = listener.accept().unwrap();
+            let mut request = [0; 2048];
+            let count = socket.read(&mut request).unwrap();
+            let request = String::from_utf8_lossy(&request[..count]);
+            let body = if request.starts_with("GET /manifest ") {
+                if dash {
+                    "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011'><Period><AdaptationSet><Representation id='video'><SegmentList><Initialization sourceURL='one'/><SegmentURL media='two'/></SegmentList></Representation></AdaptationSet></Period></MPD>"
+                } else {
+                    "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:1,\none\n#EXTINF:1,\ntwo\n#EXT-X-ENDLIST\n"
+                }
+            } else if request.starts_with("GET /one ") {
+                "first-"
+            } else {
+                "second"
+            };
+            write!(
+                socket,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            )
+            .unwrap();
+        }
+    });
+    (format!("http://{address}/manifest"), worker)
+}
+
+#[test]
+fn reads_hls_and_dash_representations() {
+    for dash in [false, true] {
+        let (url, server) = segmented_server(dash);
+        let client = Client::new(true).unwrap();
+        let mut stream = if dash {
+            client
+                .open_dash(&url, Some("video"), 5000, 2, 1024)
+                .unwrap()
+        } else {
+            client.open_hls(&url, 5000, 2, 1024).unwrap()
+        };
+        let mut output = Vec::new();
+        stream.read_to_end(&mut output).unwrap();
+        assert_eq!(output, b"first-second");
+        drop(stream);
+        drop(client);
+        server.join().unwrap();
+    }
+}

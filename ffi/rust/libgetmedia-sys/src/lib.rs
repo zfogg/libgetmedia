@@ -13,6 +13,11 @@ pub struct StreamHandle {
 }
 #[cfg(feature = "experimental-http")]
 #[repr(C)]
+pub struct SegmentedStreamHandle {
+    _private: [u8; 0],
+}
+#[cfg(feature = "experimental-http")]
+#[repr(C)]
 pub struct ContextOptions {
     pub struct_size: u32,
     pub allow_private_network: u32,
@@ -40,6 +45,30 @@ extern "C" {
         count: *mut usize,
     ) -> c_int;
     pub fn getmedia_stream_close(stream: *mut StreamHandle);
+    pub fn getmedia_hls_stream_open_url(
+        context: *mut ContextHandle,
+        url: *const c_char,
+        timeout_ms: u32,
+        parallelism: u32,
+        max_segment_bytes: usize,
+        out: *mut *mut SegmentedStreamHandle,
+    ) -> c_int;
+    pub fn getmedia_dash_stream_open_url(
+        context: *mut ContextHandle,
+        url: *const c_char,
+        representation_id: *const c_char,
+        timeout_ms: u32,
+        parallelism: u32,
+        max_segment_bytes: usize,
+        out: *mut *mut SegmentedStreamHandle,
+    ) -> c_int;
+    pub fn getmedia_hls_stream_read(
+        stream: *mut SegmentedStreamHandle,
+        buffer: *mut std::ffi::c_void,
+        capacity: usize,
+        count: *mut usize,
+    ) -> c_int;
+    pub fn getmedia_hls_stream_close(stream: *mut SegmentedStreamHandle);
 }
 
 #[repr(C)]
