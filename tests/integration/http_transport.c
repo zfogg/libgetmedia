@@ -39,7 +39,7 @@ static void closed(void *user) { *(int *)user = 1; }
   } while (0)
 
 int main(int argc, char **argv) {
-  CHECK(argc == 2);
+  CHECK(argc == 3);
   struct sockaddr_in v4;
   struct sockaddr_in6 v6;
   CHECK(uv_ip4_addr("8.8.8.8", 80, &v4) == 0 &&
@@ -70,6 +70,12 @@ int main(int argc, char **argv) {
                     &blocked_request) == 0);
   uv_run(&loop, UV_RUN_DEFAULT);
   CHECK(blocked.calls == 1 && blocked.code != CURLE_OK && blocked.length == 0);
+  result blocked_dns = {0};
+  CHECK(gm_http_get(http, argv[2], 5000, collect, done, &blocked_dns,
+                    &blocked_request) == 0);
+  uv_run(&loop, UV_RUN_DEFAULT);
+  CHECK(blocked_dns.calls == 1 && blocked_dns.code != CURLE_OK &&
+        blocked_dns.length == 0);
   int policy_closed = 0;
   gm_http_close(http, closed, &policy_closed);
   uv_run(&loop, UV_RUN_DEFAULT);

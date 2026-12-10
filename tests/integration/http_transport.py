@@ -31,7 +31,11 @@ with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
     thread.start()
     try:
         subprocess.run(
-            [sys.argv[1], f"http://127.0.0.1:{server.server_port}/"],
+            [
+                sys.argv[1],
+                f"http://127.0.0.1:{server.server_port}/",
+                f"http://localhost:{server.server_port}/",
+            ],
             check=True,
             timeout=15,
             env={**os.environ, "http_proxy": "http://127.0.0.1:1", "no_proxy": ""},
