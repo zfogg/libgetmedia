@@ -1,0 +1,24 @@
+# Rust bindings
+
+The `experimental-http` feature exposes an owned client and a bounded direct
+HTTP stream implementing `std::io::Read`. Build and install the native SDK with
+`GETMEDIA_EXPERIMENTAL_HTTP=ON`, set `GETMEDIA_LIB_DIR` to its library directory,
+and select `GETMEDIA_LINK=shared` or `static`. Static builds also require
+pkg-config metadata for libcurl and libuv.
+
+```rust,no_run
+use std::io;
+use libgetmedia::Client;
+
+# fn run() -> Result<(), Box<dyn std::error::Error>> {
+let client = Client::new(false)?;
+let mut stream = client.open_stream("https://example.com/video.mp4", 0, 65536)?;
+io::copy(&mut stream, &mut io::sink())?;
+# Ok(())
+# }
+```
+
+Dropping a stream cancels it; dropping the client cancels and drains its active
+streams. Private network access is disabled unless explicitly enabled. This
+experimental interface is blocking and supports direct URLs only; asynchronous
+Rust APIs, website extraction and manifests remain to be implemented.

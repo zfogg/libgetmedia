@@ -6,3 +6,6 @@ edition = "2021"
 license = "MIT"
 links = "getmedia"
 description = "Low-level bindings for libgetmedia"
+
+[features]
+experimental-http = []

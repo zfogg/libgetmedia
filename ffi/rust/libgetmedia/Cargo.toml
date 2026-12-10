@@ -5,5 +5,8 @@ edition = "2021"
 license = "MIT"
 description = "Safe bindings for libgetmedia"
 
+[features]
+experimental-http = ["libgetmedia-sys/experimental-http"]
+
 [dependencies]
 libgetmedia-sys = { path = "../libgetmedia-sys", version = "0.1.0" }

@@ -40,6 +40,8 @@ if args.language == "python":
     command = ["uv", "run", "--locked", "pytest"]
 elif args.language == "rust":
     command = ["cargo", "test", "--locked", "--workspace"]
+    if args.experimental_http:
+        command.extend(["--features", "experimental-http"])
 else:
     if os.name == "nt" and platform.machine().lower() in {"arm64", "aarch64"}:
         # The hosted runner also has x64 MinGW; select the native ARM compiler.

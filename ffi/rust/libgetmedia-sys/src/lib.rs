@@ -1,6 +1,47 @@
 //! Low-level C ABI declarations for libgetmedia.
 use std::ffi::{c_char, c_int};
 
+#[cfg(feature = "experimental-http")]
+#[repr(C)]
+pub struct ContextHandle {
+    _private: [u8; 0],
+}
+#[cfg(feature = "experimental-http")]
+#[repr(C)]
+pub struct StreamHandle {
+    _private: [u8; 0],
+}
+#[cfg(feature = "experimental-http")]
+#[repr(C)]
+pub struct ContextOptions {
+    pub struct_size: u32,
+    pub allow_private_network: u32,
+}
+
+#[cfg(feature = "experimental-http")]
+extern "C" {
+    pub fn getmedia_context_options_init(options: *mut ContextOptions);
+    pub fn getmedia_context_create(
+        options: *const ContextOptions,
+        out: *mut *mut ContextHandle,
+    ) -> c_int;
+    pub fn getmedia_context_close(context: *mut ContextHandle);
+    pub fn getmedia_stream_open_url(
+        context: *mut ContextHandle,
+        url: *const c_char,
+        timeout_ms: u32,
+        capacity: usize,
+        out: *mut *mut StreamHandle,
+    ) -> c_int;
+    pub fn getmedia_stream_read(
+        stream: *mut StreamHandle,
+        buffer: *mut std::ffi::c_void,
+        capacity: usize,
+        count: *mut usize,
+    ) -> c_int;
+    pub fn getmedia_stream_close(stream: *mut StreamHandle);
+}
+
 #[repr(C)]
 pub struct IteratorHandle {
     _private: [u8; 0],

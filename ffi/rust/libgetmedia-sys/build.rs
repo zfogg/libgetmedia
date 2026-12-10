@@ -38,6 +38,27 @@ fn main() {
                 LIB_NAME.to_owned()
             };
             println!("cargo:rustc-link-lib=static={name}");
+            if env::var_os("CARGO_FEATURE_EXPERIMENTAL_HTTP").is_some() {
+                let output = std::process::Command::new("pkg-config")
+                    .args(["--static", "--libs", "libcurl", "libuv"])
+                    .output()
+                    .expect("pkg-config is required for experimental static linking");
+                assert!(
+                    output.status.success(),
+                    "pkg-config could not resolve libcurl and libuv"
+                );
+                let flags =
+                    String::from_utf8(output.stdout).expect("pkg-config output is not UTF-8");
+                for flag in flags.split_whitespace() {
+                    if let Some(path) = flag.strip_prefix("-L") {
+                        println!("cargo:rustc-link-search=native={path}");
+                    } else if let Some(library) = flag.strip_prefix("-l") {
+                        println!("cargo:rustc-link-lib={library}");
+                    } else {
+                        println!("cargo:rustc-link-arg={flag}");
+                    }
+                }
+            }
         }
         "shared" => println!("cargo:rustc-link-lib=dylib={LIB_NAME}"),
         _ => panic!("GETMEDIA_LINK must be static or shared"),

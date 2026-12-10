@@ -2,6 +2,11 @@
 use libgetmedia_sys as sys;
 use std::{error::Error, ffi::CStr, fmt, ptr::NonNull};
 
+#[cfg(feature = "experimental-http")]
+mod stream;
+#[cfg(feature = "experimental-http")]
+pub use stream::{Client, Stream, StreamError};
+
 /// Status returned by the native library.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NativeError(pub i32);
@@ -17,7 +22,7 @@ impl Error for NativeError {}
 /// process a bounded stream without collecting it:
 ///
 /// ```no_run
-/// # use getmedia::{NativeError, Primes};
+/// # use libgetmedia::{NativeError, Primes};
 /// # fn main() -> Result<(), NativeError> {
 /// Primes::new()?.take(10).try_for_each(|prime| {
 ///     println!("{}", prime?);
