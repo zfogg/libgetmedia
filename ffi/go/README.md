@@ -37,7 +37,8 @@ The API is experimental and will evolve with the native SDK.
 and known length. `DownloadCheckpointFile` maintains a resumable checkpoint.
 For local remuxing and video/audio track merging, enable native FFmpeg support
 and build Go with both `getmedia_experimental` and `getmedia_ffmpeg` tags; use
-`RemuxFile` or `MergeFiles`.
+`RemuxFile` or `MergeFiles`. `ConvertAudioToWAV` decodes a local audio track to
+16-bit PCM WAV.
 
 Run `go test -race -tags getmedia_experimental ./...` against an installed
 experimental SDK. Without the build tag, the template prime example remains

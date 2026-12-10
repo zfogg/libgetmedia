@@ -74,7 +74,7 @@ if(GETMEDIA_EXPERIMENTAL_HTTP)
     pkg_check_modules(
       GETMEDIA_AV
       REQUIRED
-      IMPORTED_TARGET libavformat libavcodec libavutil)
+      IMPORTED_TARGET libavformat libavcodec libavutil libswresample)
   endif()
 endif()
 set(GETMEDIA_CLI_LINKAGE "auto"
@@ -130,7 +130,7 @@ function(getmedia_library target kind exported)
       PRIVATE
         PkgConfig::GETMEDIA_CURL PkgConfig::GETMEDIA_UV PkgConfig::GETMEDIA_XML)
     if(GETMEDIA_ENABLE_FFMPEG)
-      target_sources(${target} PRIVATE src/media/remux.c)
+      target_sources(${target} PRIVATE src/media/remux.c src/media/convert.c)
       target_link_libraries(${target} PRIVATE PkgConfig::GETMEDIA_AV)
     endif()
     if(UNIX)
@@ -194,6 +194,11 @@ if(GETMEDIA_BUILD_SHARED)
       getmedia_stream_retain
       getmedia_stream_release
       getmedia_stream_close
+      getmedia_seekable_stream_open_url
+      getmedia_seekable_stream_size
+      getmedia_seekable_stream_seek
+      getmedia_seekable_stream_read
+      getmedia_seekable_stream_close
       getmedia_hls_stream_open_url
       getmedia_hls_stream_read
       getmedia_hls_stream_retain
@@ -213,9 +218,15 @@ if(GETMEDIA_BUILD_SHARED)
       getmedia_media_format_transport
       getmedia_media_release
       getmedia_download_options_init
-      getmedia_download_file)
+      getmedia_download_metadata_init
+      getmedia_download_probe
+      getmedia_download_to_sink
+      getmedia_download_file
+      getmedia_download_resume_file
+      getmedia_download_checkpoint_file)
     if(GETMEDIA_ENABLE_FFMPEG)
-      list(APPEND getmedia_extra_exports getmedia_remux_file)
+      list(APPEND getmedia_extra_exports getmedia_remux_file
+           getmedia_merge_files getmedia_convert_audio_to_wav)
     endif()
   endif()
   cmake_utils_assert_exports(
@@ -480,7 +491,7 @@ if(GETMEDIA_EXPERIMENTAL_HTTP)
       "Requires.private: libcurl >= 7.85.0, libuv, libxml-2.0")
   if(GETMEDIA_ENABLE_FFMPEG)
     string(APPEND GETMEDIA_PC_PRIVATE_REQUIRES
-           ", libavformat, libavcodec, libavutil")
+           ", libavformat, libavcodec, libavutil, libswresample")
   endif()
 endif()
 install(

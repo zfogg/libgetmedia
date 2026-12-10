@@ -136,7 +136,9 @@ int main(int argc, char **argv) {
   CHECK(!uv_thread_join(&canceller));
   for (size_t i = 0; i < 32; ++i) {
     uv_sem_wait(&raced[i].sem);
-    CHECK(raced[i].calls == 1 && raced[i].code == CURLE_ABORTED_BY_CALLBACK);
+    /* A request may finish before the cancellation thread reaches it. */
+    CHECK(raced[i].calls == 1 && (raced[i].code == CURLE_ABORTED_BY_CALLBACK ||
+                                  raced[i].code == CURLE_OK));
     gm_task_release(raced_tasks[i]);
     uv_sem_destroy(&raced[i].sem);
   }

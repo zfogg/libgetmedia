@@ -136,11 +136,13 @@ than mold. With those tools and an sccache supporting `--dtlto`, run
 `make cache-link-check` to verify LLVM IR backend hits during a clean relink.
 This caches link-time compilation, not the final linked binary.
 
-`GETMEDIA_ENABLE_FFMPEG=ON` enables experimental local-file stream-copy
-remuxing through libavformat, libavcodec and libavutil. It currently requires
+`GETMEDIA_ENABLE_FFMPEG=ON` enables experimental local-file remuxing, track
+merging and audio conversion through libavformat, libavcodec, libavutil and
+libswresample. It currently requires
 `GETMEDIA_EXPERIMENTAL_HTTP=ON`; builds without the option do not link FFmpeg.
-The remux API requires an explicit MP4, Matroska or WebM container and rejects
-unsupported codecs instead of transcoding. The FFmpeg build configuration
+The remux and merge APIs require an explicit MP4, Matroska or WebM container
+and copy tracks without transcoding. The conversion API decodes one audio track
+to 16-bit PCM WAV, retaining its sample rate and channels. The FFmpeg build configuration
 determines the dependency's licensing terms.
 
 With `GETMEDIA_EXPERIMENTAL_HTTP=ON`, `getmedia_download_to_sink` delivers

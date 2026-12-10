@@ -32,3 +32,4 @@ maintains a resumable checkpoint for such URLs.
 For local remuxing and video/audio track merging, build the native SDK with
 `GETMEDIA_ENABLE_FFMPEG=ON` and enable the Rust `ffmpeg` feature. Use
 `remux_file` or `merge_files`; both preserve the output on failure or cancellation.
+`convert_audio_to_wav` decodes a local audio track to 16-bit PCM WAV.

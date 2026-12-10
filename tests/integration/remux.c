@@ -40,7 +40,7 @@ static int cancel(uint64_t packets, void *user) {
   return 0;
 }
 int main(int argc, char **argv) {
-  CHECK(argc == 6);
+  CHECK(argc == 7);
   CHECK(put(argv[2], "keep"));
   CHECK(getmedia_remux_file(argv[1], argv[2], "webm", NULL, NULL) ==
         GETMEDIA_STREAM_UNSUPPORTED);
@@ -65,6 +65,16 @@ int main(int argc, char **argv) {
         GETMEDIA_STREAM_UNSUPPORTED);
   CHECK(equals(argv[2], "keep"));
   CHECK(getmedia_merge_files(argv[4], argv[5], argv[2], "mp4", NULL, NULL) ==
+        GETMEDIA_STREAM_OK);
+  CHECK(put(argv[6], "keep"));
+  packets = 0;
+  CHECK(getmedia_convert_audio_to_wav(argv[5], argv[6], cancel, &packets) ==
+        GETMEDIA_STREAM_CANCELLED);
+  CHECK(packets == 1 && equals(argv[6], "keep"));
+  CHECK(getmedia_convert_audio_to_wav(argv[3], argv[6], NULL, NULL) ==
+        GETMEDIA_STREAM_UNSUPPORTED);
+  CHECK(equals(argv[6], "keep"));
+  CHECK(getmedia_convert_audio_to_wav(argv[5], argv[6], NULL, NULL) ==
         GETMEDIA_STREAM_OK);
   return 0;
 }

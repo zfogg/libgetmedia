@@ -24,13 +24,16 @@ fn run(
     input: &Path,
     second: Option<&Path>,
     output: &Path,
-    container: &str,
+    container: Option<&str>,
     callback: Option<&mut dyn FnMut(u64) -> bool>,
 ) -> Result<(), StreamError> {
     let input = path(input)?;
     let second = second.map(path).transpose()?;
     let output = path(output)?;
-    let container = CString::new(container).map_err(|_| StreamError(2))?;
+    let container = container
+        .map(CString::new)
+        .transpose()
+        .map_err(|_| StreamError(2))?;
     let mut state = callback.map(|callback| Progress {
         callback,
         panic: None,
@@ -43,8 +46,8 @@ fn run(
         None => (None, std::ptr::null_mut()),
     };
     let status = unsafe {
-        match second {
-            Some(second) => sys::getmedia_merge_files(
+        match (second, container) {
+            (Some(second), Some(container)) => sys::getmedia_merge_files(
                 input.as_ptr(),
                 second.as_ptr(),
                 output.as_ptr(),
@@ -52,13 +55,20 @@ fn run(
                 function,
                 userdata,
             ),
-            None => sys::getmedia_remux_file(
+            (None, Some(container)) => sys::getmedia_remux_file(
                 input.as_ptr(),
                 output.as_ptr(),
                 container.as_ptr(),
                 function,
                 userdata,
             ),
+            (None, None) => sys::getmedia_convert_audio_to_wav(
+                input.as_ptr(),
+                output.as_ptr(),
+                function,
+                userdata,
+            ),
+            (Some(_), None) => unreachable!(),
         }
     };
     if let Some(payload) = state.and_then(|state| state.panic) {
@@ -79,7 +89,7 @@ pub fn remux_file(
     container: &str,
     progress: Option<&mut dyn FnMut(u64) -> bool>,
 ) -> Result<(), StreamError> {
-    run(input, None, output, container, progress)
+    run(input, None, output, Some(container), progress)
 }
 
 /// Merge the selected video and audio tracks of two local files atomically.
@@ -90,5 +100,14 @@ pub fn merge_files(
     container: &str,
     progress: Option<&mut dyn FnMut(u64) -> bool>,
 ) -> Result<(), StreamError> {
-    run(video, Some(audio), output, container, progress)
+    run(video, Some(audio), output, Some(container), progress)
+}
+
+/// Decode a local audio track to 16-bit PCM WAV atomically.
+pub fn convert_audio_to_wav(
+    input: &Path,
+    output: &Path,
+    progress: Option<&mut dyn FnMut(u64) -> bool>,
+) -> Result<(), StreamError> {
+    run(input, None, output, None, progress)
 }

@@ -53,7 +53,8 @@ known length. `open_seekable_stream` supports byte seeks under the same conditio
 
 When the native library is built with `GETMEDIA_ENABLE_FFMPEG=ON`, `remux_file`
 and `merge_files` operate on local files and replace the output only on success.
-They copy streams without transcoding.
+They copy streams without transcoding. `convert_audio_to_wav` decodes a local
+audio track to 16-bit PCM WAV while retaining its sample rate and channels.
 
 The template's prime example is still present while the project is migrated:
 

@@ -41,7 +41,7 @@ fn main() {
             if env::var_os("CARGO_FEATURE_EXPERIMENTAL_HTTP").is_some() {
                 let mut packages = vec!["--static", "--libs", "libcurl", "libuv", "libxml-2.0"];
                 if env::var_os("CARGO_FEATURE_FFMPEG").is_some() {
-                    packages.extend(["libavformat", "libavcodec", "libavutil"]);
+                    packages.extend(["libavformat", "libavcodec", "libavutil", "libswresample"]);
                 }
                 let output = std::process::Command::new("pkg-config")
                     .args(packages)

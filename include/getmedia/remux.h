@@ -29,6 +29,14 @@ GETMEDIA_EXPORT getmedia_stream_status getmedia_merge_files(
     const char *video_input, const char *audio_input, const char *output,
     const char *container, getmedia_remux_progress_fn progress, void *userdata);
 
+/* Decode one local audio track to 16-bit PCM WAV. The sample rate and channel
+ * layout are retained; inputs up to eight channels and 192 kHz are accepted.
+ * The same restricted input, atomic output and callback rules as remux apply.
+ * Mid-stream format changes are unsupported. */
+GETMEDIA_EXPORT getmedia_stream_status getmedia_convert_audio_to_wav(
+    const char *input, const char *output, getmedia_remux_progress_fn progress,
+    void *userdata);
+
 #ifdef __cplusplus
 }
 #endif

@@ -40,4 +40,11 @@ func TestMergeFiles(t *testing.T) {
 	if info, err := os.Stat(output); err != nil || info.Size() <= 4 {
 		t.Fatalf("missing merged output: %v", err)
 	}
+	converted := filepath.Join(dir, "converted.wav")
+	if err := ConvertAudioToWAV(audio, converted, nil); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(converted); err != nil || info.Size() <= 44 {
+		t.Fatalf("missing converted output: %v", err)
+	}
 }

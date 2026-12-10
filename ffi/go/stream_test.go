@@ -141,7 +141,7 @@ func TestStream(t *testing.T) {
 		t.Fatal("live context shutdown did not wake reader")
 	}
 	_ = shutdownStream.Close()
-	s, err = client.Open(context.Background(), server.URL, 5000, 16384)
+	s, err = client.Open(context.Background(), server.URL, 0, 16384)
 	if err != nil {
 		t.Fatal(err)
 	}

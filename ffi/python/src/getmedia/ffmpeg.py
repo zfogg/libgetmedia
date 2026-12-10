@@ -13,7 +13,7 @@ def _run(
     input_path: str | os.PathLike[str],
     audio_path: str | os.PathLike[str] | None,
     output_path: str | os.PathLike[str],
-    container: str,
+    container: str | None,
     progress: Callable[[int], bool] | None,
 ) -> None:
     def encode_path(value: str | os.PathLike[str]) -> bytes:
@@ -24,16 +24,26 @@ def _run(
 
     source, output = encode_path(input_path), encode_path(output_path)
     audio = encode_path(audio_path) if audio_path is not None else None
-    if not isinstance(container, str) or not container or "\0" in container:
+    if container is not None and (
+        not isinstance(container, str) or not container or "\0" in container
+    ):
         raise ValueError("container must be a nonempty string without NUL")
     if progress is not None and not callable(progress):
         raise TypeError("progress must be callable")
     lib = _stream_library()
     try:
-        fn = lib.getmedia_merge_files if audio is not None else lib.getmedia_remux_file
+        fn = (
+            lib.getmedia_convert_audio_to_wav
+            if container is None
+            else lib.getmedia_merge_files
+            if audio is not None
+            else lib.getmedia_remux_file
+        )
     except AttributeError as error:
         raise RuntimeError("native library lacks FFmpeg support") from error
-    strings = [ctypes.c_char_p] * (4 if audio is not None else 3)
+    strings = [ctypes.c_char_p] * (
+        2 if container is None else 4 if audio is not None else 3
+    )
     fn.argtypes = [*strings, _Progress, ctypes.c_void_p]
     fn.restype = ctypes.c_int
     raised: list[BaseException] = []
@@ -46,11 +56,12 @@ def _run(
             return 0
 
     callback = _Progress(invoke) if progress is not None else _Progress()
-    arguments = (
-        [source, audio, output, container.encode("utf-8")]
-        if audio is not None
-        else [source, output, container.encode("utf-8")]
-    )
+    if container is None:
+        arguments = [source, output]
+    elif audio is not None:
+        arguments = [source, audio, output, container.encode("utf-8")]
+    else:
+        arguments = [source, output, container.encode("utf-8")]
     status = fn(*arguments, callback, None)
     if raised:
         raise raised[0]
@@ -78,3 +89,13 @@ def merge_files(
 ) -> None:
     """Merge local video and audio tracks, replacing output only on success."""
     _run(video, audio, output, container, progress)
+
+
+def convert_audio_to_wav(
+    input_path: str | os.PathLike[str],
+    output_path: str | os.PathLike[str],
+    *,
+    progress: Callable[[int], bool] | None = None,
+) -> None:
+    """Decode a local audio track to 16-bit PCM WAV atomically."""
+    _run(input_path, None, output_path, None, progress)

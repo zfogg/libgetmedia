@@ -34,7 +34,8 @@ set(binding_pc_requires "")
 if(GETMEDIA_EXPERIMENTAL_HTTP)
   set(binding_pc_requires "Requires: libcurl >= 7.85.0, libuv, libxml-2.0")
   if(GETMEDIA_ENABLE_FFMPEG)
-    string(APPEND binding_pc_requires ", libavformat, libavcodec, libavutil")
+    string(APPEND binding_pc_requires
+           ", libavformat, libavcodec, libavutil, libswresample")
   endif()
 endif()
 file(

@@ -154,7 +154,7 @@ jobs:
         shell: bash
         run: |
           sudo apt-get update
-          sudo apt-get install -y llvm-20-dev libclang-20-dev libcurl4-openssl-dev libuv1-dev libxml2-dev libavformat-dev libavcodec-dev libavutil-dev ffmpeg pkg-config mold
+          sudo apt-get install -y llvm-20-dev libclang-20-dev libcurl4-openssl-dev libuv1-dev libxml2-dev libavformat-dev libavcodec-dev libavutil-dev libswresample-dev ffmpeg pkg-config mold
           echo 'RECAST_LLVM_DEV_ROOT=/usr/lib/llvm-20' >> "$GITHUB_ENV"
       - name: Locate LLVM development libraries for Recast
         if: runner.os == 'macOS'

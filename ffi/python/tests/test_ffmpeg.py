@@ -4,7 +4,7 @@ import subprocess
 
 import pytest
 
-from getmedia import StreamError, _load_library, merge_files
+from getmedia import StreamError, _load_library, convert_audio_to_wav, merge_files
 
 
 def test_merge_files_and_callback_cancellation(tmp_path):
@@ -67,3 +67,22 @@ def test_merge_files_and_callback_cancellation(tmp_path):
     assert sorted(
         stream["codec_type"] for stream in json.loads(result.stdout)["streams"]
     ) == ["audio", "video"]
+    converted = tmp_path / "converted.wav"
+    convert_audio_to_wav(audio, converted)
+    result = subprocess.run(
+        [
+            ffprobe,
+            "-v",
+            "error",
+            "-show_entries",
+            "stream=codec_name",
+            "-of",
+            "json",
+            str(converted),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert json.loads(result.stdout)["streams"][0]["codec_name"] == "pcm_s16le"

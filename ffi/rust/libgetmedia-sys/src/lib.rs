@@ -18,6 +18,12 @@ extern "C" {
         progress: Option<unsafe extern "C" fn(u64, *mut std::ffi::c_void) -> c_int>,
         userdata: *mut std::ffi::c_void,
     ) -> c_int;
+    pub fn getmedia_convert_audio_to_wav(
+        input: *const c_char,
+        output: *const c_char,
+        progress: Option<unsafe extern "C" fn(u64, *mut std::ffi::c_void) -> c_int>,
+        userdata: *mut std::ffi::c_void,
+    ) -> c_int;
 }
 
 #[cfg(feature = "experimental-http")]

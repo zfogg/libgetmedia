@@ -14,6 +14,7 @@ static getmedia_stream_status run_ffmpeg(const char *input, const char *audio,
     const char *output, const char *container, uintptr_t handle) {
     getmedia_remux_progress_fn progress = handle ? ffmpeg_progress : NULL;
     void *user = (void *)handle;
+    if (!container) return getmedia_convert_audio_to_wav(input, output, progress, user);
     if (audio) return getmedia_merge_files(input, audio, output, container, progress, user);
     return getmedia_remux_file(input, output, container, progress, user);
 }
@@ -31,7 +32,7 @@ import (
 // RemuxFile copies a local file into a new container without transcoding.
 // Progress runs synchronously, can cancel by returning false, and may panic.
 func RemuxFile(input, output, container string, progress func(uint64) bool) error {
-	return runFFmpeg(input, "", output, container, progress)
+	return runFFmpeg(input, "", output, container, false, progress)
 }
 
 // MergeFiles atomically merges video and audio tracks from two local files.
@@ -39,22 +40,34 @@ func MergeFiles(video, audio, output, container string, progress func(uint64) bo
 	if audio == "" {
 		return errors.New("empty audio path")
 	}
-	return runFFmpeg(video, audio, output, container, progress)
+	return runFFmpeg(video, audio, output, container, false, progress)
 }
 
-func runFFmpeg(input, audio, output, container string, progress func(uint64) bool) error {
-	for _, value := range []string{input, output, container} {
+// ConvertAudioToWAV atomically decodes a local audio track to 16-bit PCM WAV.
+func ConvertAudioToWAV(input, output string, progress func(uint64) bool) error {
+	return runFFmpeg(input, "", output, "", true, progress)
+}
+
+func runFFmpeg(input, audio, output, container string, convert bool, progress func(uint64) bool) error {
+	for _, value := range []string{input, output} {
 		if value == "" || !utf8.ValidString(value) || strings.IndexByte(value, 0) >= 0 {
 			return errors.New("invalid FFmpeg argument")
 		}
 	}
+	if !convert && (container == "" || !utf8.ValidString(container) || strings.IndexByte(container, 0) >= 0) {
+		return errors.New("invalid container")
+	}
 	if !utf8.ValidString(audio) || strings.IndexByte(audio, 0) >= 0 {
 		return errors.New("invalid audio path")
 	}
-	cInput, cOutput, cContainer := C.CString(input), C.CString(output), C.CString(container)
+	cInput, cOutput := C.CString(input), C.CString(output)
 	defer C.free(unsafe.Pointer(cInput))
 	defer C.free(unsafe.Pointer(cOutput))
-	defer C.free(unsafe.Pointer(cContainer))
+	var cContainer *C.char
+	if !convert {
+		cContainer = C.CString(container)
+		defer C.free(unsafe.Pointer(cContainer))
+	}
 	var cAudio *C.char
 	if audio != "" {
 		cAudio = C.CString(audio)
