@@ -30,6 +30,10 @@ if(WIN32
   set(binding_pc_library "${GETMEDIA_LIBRARY_NAME}")
   set(binding_pc_cflags "")
 endif()
+set(binding_pc_requires "")
+if(GETMEDIA_EXPERIMENTAL_HTTP)
+  set(binding_pc_requires "Requires: libcurl >= 7.85.0, libuv")
+endif()
 file(
   GENERATE
   OUTPUT "${PROJECT_BINARY_DIR}/binding-pkgconfig/libgetmedia.pc"
@@ -40,6 +44,7 @@ generated=${PROJECT_BINARY_DIR}/generated
 Name: libgetmedia
 Description: libgetmedia build-tree package
 Version: ${PROJECT_VERSION}
+${binding_pc_requires}
 Libs: -L\${libdir} -l${binding_pc_library}
 Cflags: -I\${includedir} -I\${generated} ${binding_pc_cflags}
 ")
@@ -93,6 +98,9 @@ foreach(language IN ITEMS RUST GO PYTHON)
         "${DEPENDENCY_CACHE_SRC_DIR}"
         --build-cache
         "${DEPENDENCY_CACHE_BUILD_DIR}")
+    if(GETMEDIA_EXPERIMENTAL_HTTP)
+      list(APPEND binding_command --experimental-http)
+    endif()
     add_custom_target(
       ${lower_language}-test
       COMMAND ${binding_command}

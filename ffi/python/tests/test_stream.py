@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-from getmedia import Client, StreamError
+from getmedia import Client, StreamError, _load_library
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -30,6 +30,8 @@ class Handler(BaseHTTPRequestHandler):
 
 @pytest.fixture
 def server():
+    if not hasattr(_load_library(), "getmedia_stream_open_url"):
+        pytest.skip("native library was built without experimental HTTP support")
     with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as http:
         thread = threading.Thread(target=http.serve_forever, daemon=True)
         thread.start()
