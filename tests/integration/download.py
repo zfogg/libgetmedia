@@ -14,6 +14,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         contents = {
             "/direct": b"direct media payload",
             "/list.m3u8": b"#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:1,\nfirst\n#EXTINF:1,\nsecond\n#EXTINF:1,\nthird\n#EXT-X-ENDLIST\n",
+            "/cmaf.m3u8": b'#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MAP:URI="first"\n#EXTINF:1,\nsecond\n#EXTINF:1,\nthird\n#EXT-X-ENDLIST\n',
             "/manifest.mpd": b"<MPD xmlns='urn:mpeg:dash:schema:mpd:2011'><Period><AdaptationSet><Representation id='video'><SegmentList><Initialization sourceURL='first'/><SegmentURL media='second'/><SegmentURL media='third'/></SegmentList></Representation></AdaptationSet></Period></MPD>",
             "/first": b"first-",
             "/second": b"second-",

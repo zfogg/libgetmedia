@@ -25,6 +25,25 @@ int main(void) {
          p->segments[1].discontinuity == 1);
   getmedia_hls_playlist_free(p);
   p = NULL;
+  const char *cmaf = "#EXTM3U\n#EXT-X-TARGETDURATION:2\n"
+                     "#EXT-X-MAP:URI=\"init.mp4\"\n"
+                     "#EXT-X-MEDIA-SEQUENCE:9\n"
+                     "#EXTINF:1,\nsegment.m4s\n#EXT-X-ENDLIST\n";
+  assert(parse(cmaf, 2, &p) == GETMEDIA_HLS_OK);
+  assert(p->count == 2 && p->media_sequence == 9 &&
+         !strcmp(p->segments[0].uri, "init.mp4") &&
+         !strcmp(p->segments[1].uri, "segment.m4s"));
+  getmedia_hls_playlist_free(p);
+  p = NULL;
+  assert(parse(cmaf, 1, &p) == GETMEDIA_HLS_LIMIT && !p);
+  assert(parse("#EXTM3U\n#EXT-X-TARGETDURATION:2\n"
+               "#EXT-X-MAP:URI=\"init.mp4\",BYTERANGE=\"10@0\"\n",
+               2, &p) == GETMEDIA_HLS_UNSUPPORTED &&
+         !p);
+  assert(parse("#EXTM3U\n#EXT-X-TARGETDURATION:2\n"
+               "#EXT-X-MAP:URI=\"\"\n",
+               2, &p) == GETMEDIA_HLS_INVALID &&
+         !p);
   assert(parse(vod, 1, &p) == GETMEDIA_HLS_LIMIT && !p);
   assert(parse("#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\na.ts\n", 2, &p) ==
          GETMEDIA_HLS_OK);

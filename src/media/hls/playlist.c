@@ -58,6 +58,37 @@ static int integer(line value, unsigned long long *out) {
   return 1;
 }
 
+static getmedia_hls_status append_segment(getmedia_hls_playlist *playlist,
+                                          size_t *capacity, size_t maximum,
+                                          line uri, double duration,
+                                          unsigned discontinuity) {
+  if (playlist->count == maximum)
+    return GETMEDIA_HLS_LIMIT;
+  if (playlist->count == *capacity) {
+    size_t next = *capacity ? *capacity * 2 : 8;
+    if (next < *capacity || next > maximum)
+      next = maximum;
+    if (next > SIZE_MAX / sizeof(*playlist->segments))
+      return GETMEDIA_HLS_LIMIT;
+    void *memory =
+        realloc(playlist->segments, next * sizeof(*playlist->segments));
+    if (!memory)
+      return GETMEDIA_HLS_NOMEM;
+    playlist->segments = memory;
+    *capacity = next;
+  }
+  if (uri.len == SIZE_MAX)
+    return GETMEDIA_HLS_LIMIT;
+  char *copy = malloc(uri.len + 1);
+  if (!copy)
+    return GETMEDIA_HLS_NOMEM;
+  memcpy(copy, uri.ptr, uri.len);
+  copy[uri.len] = '\0';
+  playlist->segments[playlist->count++] =
+      (getmedia_hls_segment){copy, duration, discontinuity};
+  return GETMEDIA_HLS_OK;
+}
+
 static getmedia_hls_status
 master_attributes(line attrs, unsigned long long *bandwidth, int *separate) {
   size_t i = 0;
@@ -202,6 +233,7 @@ getmedia_hls_status getmedia_hls_parse(const char *data, size_t length,
   size_t offset = 0, line_number = 0, capacity = 0;
   double duration = 0;
   int pending = 0, sequence_seen = 0, target_seen = 0, ended = 0;
+  int media_seen = 0;
   unsigned discontinuity = 0;
   while (offset < length) {
     size_t start = offset;
@@ -234,7 +266,7 @@ getmedia_hls_status getmedia_hls_parse(const char *data, size_t length,
       pending = 1;
     } else if (starts(l, "#EXT-X-MEDIA-SEQUENCE:")) {
       line n = {l.ptr + 22, l.len - 22};
-      if (sequence_seen || p->count || !integer(n, &p->media_sequence))
+      if (sequence_seen || media_seen || !integer(n, &p->media_sequence))
         goto fail;
       sequence_seen = 1;
     } else if (starts(l, "#EXT-X-TARGETDURATION:")) {
@@ -252,8 +284,24 @@ getmedia_hls_status getmedia_hls_parse(const char *data, size_t length,
       if (pending)
         goto fail;
       p->end_list = ended = 1;
-    } else if (starts(l, "#EXT-X-KEY:") || starts(l, "#EXT-X-MAP:") ||
-               starts(l, "#EXT-X-BYTERANGE:") ||
+    } else if (starts(l, "#EXT-X-MAP:")) {
+      line attrs = {l.ptr + 11, l.len - 11};
+      if (pending || !starts(attrs, "URI=\"") || attrs.len < 7)
+        goto fail;
+      const char *end = memchr(attrs.ptr + 5, '"', attrs.len - 5);
+      if (!end || end == attrs.ptr + 5)
+        goto fail;
+      if (end != attrs.ptr + attrs.len - 1) {
+        status = GETMEDIA_HLS_UNSUPPORTED;
+        goto fail;
+      }
+      line uri = {attrs.ptr + 5, (size_t)(end - attrs.ptr - 5)};
+      status =
+          append_segment(p, &capacity, max_segments, uri, 0, discontinuity);
+      if (status != GETMEDIA_HLS_OK)
+        goto fail;
+      status = GETMEDIA_HLS_INVALID;
+    } else if (starts(l, "#EXT-X-KEY:") || starts(l, "#EXT-X-BYTERANGE:") ||
                starts(l, "#EXT-X-STREAM-INF:") ||
                starts(l, "#EXT-X-I-FRAME-STREAM-INF:") ||
                starts(l, "#EXT-X-PART:") || starts(l, "#EXT-X-SKIP:") ||
@@ -263,39 +311,12 @@ getmedia_hls_status getmedia_hls_parse(const char *data, size_t length,
     } else if (l.ptr[0] != '#') {
       if (!pending)
         goto fail;
-      if (p->count == max_segments) {
-        status = GETMEDIA_HLS_LIMIT;
+      status = append_segment(p, &capacity, max_segments, l, duration,
+                              discontinuity);
+      if (status != GETMEDIA_HLS_OK)
         goto fail;
-      }
-      if (p->count == capacity) {
-        size_t next = capacity ? capacity * 2 : 8;
-        if (next < capacity || next > max_segments)
-          next = max_segments;
-        if (next > SIZE_MAX / sizeof(*p->segments)) {
-          status = GETMEDIA_HLS_LIMIT;
-          goto fail;
-        }
-        void *mem = realloc(p->segments, next * sizeof(*p->segments));
-        if (!mem) {
-          status = GETMEDIA_HLS_NOMEM;
-          goto fail;
-        }
-        p->segments = mem;
-        capacity = next;
-      }
-      if (l.len == SIZE_MAX) {
-        status = GETMEDIA_HLS_LIMIT;
-        goto fail;
-      }
-      char *uri = malloc(l.len + 1);
-      if (!uri) {
-        status = GETMEDIA_HLS_NOMEM;
-        goto fail;
-      }
-      memcpy(uri, l.ptr, l.len);
-      uri[l.len] = '\0';
-      p->segments[p->count++] =
-          (getmedia_hls_segment){uri, duration, discontinuity};
+      status = GETMEDIA_HLS_INVALID;
+      media_seen = 1;
       pending = 0;
     }
   }
