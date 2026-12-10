@@ -9,8 +9,16 @@
       return 1;                                                                \
     }                                                                          \
   } while (0)
+static FILE *open_file(const char *path, const char *mode) {
+#ifdef _MSC_VER
+  FILE *file = NULL;
+  return fopen_s(&file, path, mode) == 0 ? file : NULL;
+#else
+  return fopen(path, mode);
+#endif
+}
 static int put(const char *path, const char *value) {
-  FILE *f = fopen(path, "wb");
+  FILE *f = open_file(path, "wb");
   if (!f)
     return 0;
   size_t length = strlen(value);
@@ -18,7 +26,7 @@ static int put(const char *path, const char *value) {
   return fclose(f) == 0 && ok;
 }
 static int equals(const char *path, const char *value) {
-  FILE *f = fopen(path, "rb");
+  FILE *f = open_file(path, "rb");
   if (!f)
     return 0;
   char buffer[32];

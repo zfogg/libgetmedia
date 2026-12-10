@@ -40,8 +40,8 @@ getmedia_seekable_stream_open_url(getmedia_context *context, const char *url,
     free(stream);
     return GETMEDIA_STREAM_INTERNAL_ERROR;
   }
-  strcpy(stream->url, url);
-  strcpy(stream->etag, metadata.strong_etag);
+  memcpy(stream->url, url, strlen(url) + 1);
+  memcpy(stream->etag, metadata.strong_etag, strlen(metadata.strong_etag) + 1);
   stream->size = metadata.total_bytes;
   stream->timeout_ms = timeout_ms;
   stream->capacity = capacity;

@@ -260,8 +260,8 @@ getmedia_download_checkpoint_file(getmedia_context *context, const char *url,
       status = GETMEDIA_STREAM_INTERNAL_ERROR;
       goto done;
     }
-    strcpy(state.url, url);
-    strcpy(state.etag, found.strong_etag);
+    memcpy(state.url, url, strlen(url) + 1);
+    memcpy(state.etag, found.strong_etag, strlen(found.strong_etag) + 1);
     state.total = found.total_bytes;
     fd =
         uv_fs_open(NULL, &request, part, O_RDWR | O_CREAT | O_EXCL, 0600, NULL);

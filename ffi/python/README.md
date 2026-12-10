@@ -58,7 +58,8 @@ They copy streams without transcoding.
 The template's prime example is still present while the project is migrated:
 
 Build the native shared library, then set `GETMEDIA_LIBRARY` to its full
-path. Run `uv sync --locked` to install the project and its test dependencies,
+path. On Windows, if its dependent DLLs are in other directories, list those
+directories in `GETMEDIA_DLL_DIRS`, separated by semicolons. Run `uv sync --locked` to install the project and its test dependencies,
 then `uv run pytest` to run the test with two pytest-xdist workers.
 
 ```python

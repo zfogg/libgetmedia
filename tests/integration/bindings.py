@@ -36,6 +36,14 @@ env["GOCACHE"] = str(Path(args.build_cache) / "go")
 env["GOMODCACHE"] = str(Path(args.source_cache) / "go-modules")
 if args.language == "python":
     env["GETMEDIA_LIBRARY"] = args.native_library
+    if os.name == "nt" and "GETMEDIA_DLL_DIRS" not in env:
+        directories = []
+        for entry in env["PKG_CONFIG_PATH"].split(os.pathsep):
+            if entry:
+                candidate = Path(entry).parent.parent / "bin"
+                if candidate.is_dir():
+                    directories.append(str(candidate))
+        env["GETMEDIA_DLL_DIRS"] = os.pathsep.join(directories)
     env["UV_CACHE_DIR"] = str(Path(args.source_cache) / "uv")
     env["UV_PROJECT_ENVIRONMENT"] = str(Path(args.build_cache) / "python-bindings")
     command = ["uv", "run", "--locked", "pytest"]

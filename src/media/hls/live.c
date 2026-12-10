@@ -116,7 +116,7 @@ static getmedia_stream_status schedule(gm_hls_live *live,
       live->map_uri = malloc(strlen(map->uri) + 1);
       if (!live->map_uri)
         return GETMEDIA_STREAM_INTERNAL_ERROR;
-      strcpy(live->map_uri, map->uri);
+      memcpy(live->map_uri, map->uri, strlen(map->uri) + 1);
       live->map_offset = map->range_offset;
       live->map_length = map->range_length;
       live->have_map = 1;
@@ -204,7 +204,7 @@ getmedia_stream_status gm_hls_live_create(gm_runtime *runtime, const char *url,
     free(live);
     return GETMEDIA_STREAM_INTERNAL_ERROR;
   }
-  strcpy(live->url, url);
+  memcpy(live->url, url, strlen(url) + 1);
   live->runtime = runtime;
   gm_runtime_retain(runtime);
   live->timeout_ms = timeout_ms;

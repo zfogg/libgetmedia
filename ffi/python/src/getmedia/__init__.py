@@ -42,12 +42,22 @@ def _load_library() -> ctypes.CDLL:
             raise NativeError(
                 "Native shared library not found; set GETMEDIA_LIBRARY to its path"
             )
+    dll_directories = []
     try:
+        if sys.platform == "win32":
+            for directory in filter(
+                None, os.environ.get("GETMEDIA_DLL_DIRS", "").split(os.pathsep)
+            ):
+                dll_directories.append(os.add_dll_directory(directory))
         lib = ctypes.CDLL(path)
     except OSError as error:
+        for handle in dll_directories:
+            handle.close()
         raise NativeError(
             f"Cannot load native shared library {path}: {error}"
         ) from error
+    # Keep explicitly configured search directories alive for delayed imports.
+    lib._getmedia_dll_directories = dll_directories
     handle = ctypes.c_void_p
     uint = ctypes.c_uint64
     lib.getmedia_iterator_create.argtypes = [ctypes.POINTER(handle)]

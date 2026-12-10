@@ -21,6 +21,14 @@ typedef struct sink_buffer {
   size_t length;
   int fail;
 } sink_buffer;
+static FILE *open_file(const char *path, const char *mode) {
+#ifdef _MSC_VER
+  FILE *file = NULL;
+  return fopen_s(&file, path, mode) == 0 ? file : NULL;
+#else
+  return fopen(path, mode);
+#endif
+}
 static getmedia_stream_status collect(const void *data, size_t size,
                                       void *user) {
   sink_buffer *sink = user;
@@ -43,7 +51,7 @@ static int report(uint64_t written, void *user) {
   return !p->cancel && (!p->cancel_after || written < p->cancel_after);
 }
 static int put(const char *path, const char *text) {
-  FILE *f = fopen(path, "wb");
+  FILE *f = open_file(path, "wb");
   if (!f)
     return 0;
   size_t size = strlen(text);
@@ -51,7 +59,7 @@ static int put(const char *path, const char *text) {
   return fclose(f) == 0 && ok;
 }
 static int equals(const char *path, const char *text) {
-  FILE *f = fopen(path, "rb");
+  FILE *f = open_file(path, "rb");
   if (!f)
     return 0;
   char buffer[128];
@@ -61,7 +69,7 @@ static int equals(const char *path, const char *text) {
   return ok;
 }
 static int file_size(const char *path, long expected) {
-  FILE *f = fopen(path, "rb");
+  FILE *f = open_file(path, "rb");
   if (!f)
     return 0;
   int ok = !fseek(f, 0, SEEK_END) && ftell(f) == expected;

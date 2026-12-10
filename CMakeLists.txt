@@ -45,6 +45,10 @@ if(NOT DEFINED CMAKE_LINKER_TYPE AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(CMAKE_LINKER_TYPE MOLD)
   endif()
 endif()
+set(_getmedia_ipo_explicit FALSE)
+if(DEFINED CMAKE_INTERPROCEDURAL_OPTIMIZATION)
+  set(_getmedia_ipo_explicit TRUE)
+endif()
 cmake_utils_configure_cache_launcher()
 
 option(GETMEDIA_BUILD_SHARED "Build shared library" ON)
@@ -139,6 +143,12 @@ function(getmedia_library target kind exported)
   add_dependencies(${target} version_header)
   cmake_utils_set_explicit_api(${target})
   getmedia_configure_target(${target})
+  # Automatically enabled ThinLTO produces bitcode archives that a consumer's
+  # default linker may not understand. Keep the installed static ABI portable;
+  # an explicitly requested IPO setting still takes precedence.
+  if(kind STREQUAL "STATIC" AND NOT _getmedia_ipo_explicit)
+    set_target_properties(${target} PROPERTIES INTERPROCEDURAL_OPTIMIZATION OFF)
+  endif()
   set_target_properties(
     ${target}
     PROPERTIES
