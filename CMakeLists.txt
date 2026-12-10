@@ -99,8 +99,13 @@ function(getmedia_library target kind exported)
     target_sources(
       ${target}
       PRIVATE
-        src/network/http/curl_uv.c src/runtime/runtime.c src/media/stream.c
-        src/media/hls/download.c src/media/dash/manifest.c src/media/extract.c)
+        src/network/http/curl_uv.c
+        src/runtime/runtime.c
+        src/media/stream.c
+        src/media/hls/download.c
+        src/media/dash/manifest.c
+        src/media/extract.c
+        src/media/download.c)
     target_link_libraries(
       ${target}
       PRIVATE
@@ -177,7 +182,9 @@ if(GETMEDIA_BUILD_SHARED)
       getmedia_media_format_count
       getmedia_media_format_url
       getmedia_media_format_transport
-      getmedia_media_release)
+      getmedia_media_release
+      getmedia_download_options_init
+      getmedia_download_file)
   endif()
   cmake_utils_assert_exports(
     check-exports
@@ -350,6 +357,16 @@ if(GETMEDIA_BUILD_TESTS)
         "${PROJECT_SOURCE_DIR}/tests/integration/http_transport.py"
         "$<TARGET_FILE:getmedia-public-stream-test>")
     set_tests_properties(public-stream PROPERTIES TIMEOUT 30)
+    add_executable(getmedia-download-test tests/integration/download.c)
+    getmedia_configure_target(getmedia-download-test)
+    target_link_libraries(getmedia-download-test PRIVATE ${default_library})
+    add_test(
+      NAME download-file
+      COMMAND
+        "${Python3_EXECUTABLE}"
+        "${PROJECT_SOURCE_DIR}/tests/integration/download.py"
+        "$<TARGET_FILE:getmedia-download-test>")
+    set_tests_properties(download-file PROPERTIES TIMEOUT 30)
   endif()
   add_executable(libgetmedia-test tests/unit/test.c)
   getmedia_configure_target(libgetmedia-test)

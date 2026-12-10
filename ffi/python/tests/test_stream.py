@@ -140,3 +140,35 @@ def test_async_iteration_and_cancel(server):
             stream.close()
 
     asyncio.run(run())
+
+
+def test_download_atomic_progress_and_callback_errors(server, tmp_path):
+    path = tmp_path / "media.bin"
+    counts = []
+    with Client(allow_private_network=True) as client:
+        client.download(
+            server + "/raw", path, progress=lambda n: counts.append(n) or True
+        )
+        assert path.read_bytes() == bytes(range(251)) * 1000
+        assert counts and counts[-1] == path.stat().st_size
+        path.write_bytes(b"keep")
+        with pytest.raises(StreamError) as error:
+            client.download(server + "/raw", path, progress=lambda _n: False)
+        assert error.value.status == 3 and path.read_bytes() == b"keep"
+
+        def fail(_n):
+            raise RuntimeError("progress failed")
+
+        with pytest.raises(RuntimeError, match="progress failed"):
+            client.download(server + "/raw", path, progress=fail)
+        assert path.read_bytes() == b"keep"
+        client.download(server + "/playlist", path, transport=FormatTransport.HLS)
+        assert path.read_bytes() == b"first-second"
+        client.download(
+            server + "/manifest.mpd",
+            path,
+            transport=FormatTransport.DASH,
+            representation_id="video",
+        )
+        assert path.read_bytes() == b"first-second"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["media.bin"]

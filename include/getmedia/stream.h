@@ -26,7 +26,8 @@ typedef enum getmedia_stream_status {
   GETMEDIA_STREAM_NETWORK_ERROR = 5,
   GETMEDIA_STREAM_INTERNAL_ERROR = 6,
   GETMEDIA_STREAM_UNSUPPORTED = 7,
-  GETMEDIA_STREAM_LIMIT_EXCEEDED = 8
+  GETMEDIA_STREAM_LIMIT_EXCEEDED = 8,
+  GETMEDIA_STREAM_IO_ERROR = 9
 } getmedia_stream_status;
 
 typedef struct getmedia_context_options {

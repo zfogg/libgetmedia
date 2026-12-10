@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""Exercise atomic file downloads against a deterministic local server."""
+
+import http.server
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import threading
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        contents = {
+            "/direct": b"direct media payload",
+            "/list.m3u8": b"#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:1,\nfirst\n#EXTINF:1,\nsecond\n#EXTINF:1,\nthird\n#EXT-X-ENDLIST\n",
+            "/manifest.mpd": b"<MPD xmlns='urn:mpeg:dash:schema:mpd:2011'><Period><AdaptationSet><Representation id='video'><SegmentList><Initialization sourceURL='first'/><SegmentURL media='second'/><SegmentURL media='third'/></SegmentList></Representation></AdaptationSet></Period></MPD>",
+            "/first": b"first-",
+            "/second": b"second-",
+            "/third": b"third",
+        }
+        body = contents.get(self.path)
+        if body is None:
+            self.send_error(404)
+            return
+        try:
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def log_message(self, *_args):
+        pass
+
+
+with tempfile.TemporaryDirectory(prefix="getmedia-download-") as directory:
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            subprocess.run(
+                [
+                    sys.argv[1],
+                    f"http://127.0.0.1:{server.server_port}/",
+                    str(Path(directory) / "output.bin"),
+                ],
+                check=True,
+                timeout=20,
+            )
+        finally:
+            server.shutdown()
+            thread.join()
+    assert sorted(path.name for path in Path(directory).iterdir()) == ["output.bin"]

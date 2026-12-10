@@ -6,8 +6,9 @@ import asyncio
 import ctypes
 from dataclasses import dataclass
 from enum import IntEnum
+import os
 import threading
-from typing import Self
+from typing import Callable, Self
 
 from . import NativeError, _load_library
 
@@ -46,6 +47,22 @@ class _Options(ctypes.Structure):
     _fields_ = [
         ("struct_size", ctypes.c_uint32),
         ("allow_private_network", ctypes.c_uint32),
+    ]
+
+
+_Progress = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_uint64, ctypes.c_void_p)
+
+
+class _DownloadOptions(ctypes.Structure):
+    _fields_ = [
+        ("struct_size", ctypes.c_uint32),
+        ("transport", ctypes.c_uint32),
+        ("timeout_ms", ctypes.c_uint32),
+        ("parallelism", ctypes.c_uint32),
+        ("max_segment_bytes", ctypes.c_size_t),
+        ("representation_id", ctypes.c_char_p),
+        ("progress", _Progress),
+        ("userdata", ctypes.c_void_p),
     ]
 
 
@@ -119,6 +136,15 @@ def _stream_library() -> ctypes.CDLL:
         lib.getmedia_media_format_transport.restype = ctypes.c_int
         lib.getmedia_media_release.argtypes = [handle]
         lib.getmedia_media_release.restype = None
+        lib.getmedia_download_options_init.argtypes = [ctypes.POINTER(_DownloadOptions)]
+        lib.getmedia_download_options_init.restype = None
+        lib.getmedia_download_file.argtypes = [
+            handle,
+            ctypes.c_char_p,
+            ctypes.c_char_p,
+            ctypes.POINTER(_DownloadOptions),
+        ]
+        lib.getmedia_download_file.restype = ctypes.c_int
         lib.getmedia_hls_stream_read.argtypes = lib.getmedia_stream_read.argtypes
         lib.getmedia_hls_stream_read.restype = ctypes.c_int
         for prefix in ("getmedia_stream", "getmedia_hls_stream"):
@@ -310,6 +336,85 @@ class Client:
                 )
             )
         return Stream(self._library, output, hls=True)
+
+    def download(
+        self,
+        url: str,
+        path: str | os.PathLike[str],
+        *,
+        transport: FormatTransport = FormatTransport.DIRECT,
+        representation_id: str | None = None,
+        timeout_ms: int = 0,
+        parallelism: int = 4,
+        max_segment_bytes: int = 8 * 1024 * 1024,
+        progress: Callable[[int], bool] | None = None,
+    ) -> None:
+        """Download atomically. progress returns False to cancel.
+
+        The callback runs on this caller thread and must not call this Client.
+        Exceptions from it cancel the transfer and are re-raised afterward.
+        """
+        if not isinstance(url, str) or not url or "\0" in url:
+            raise ValueError("url must be a nonempty string without NUL")
+        output_path = os.fspath(path)
+        if not isinstance(output_path, str) or not output_path or "\0" in output_path:
+            raise ValueError("path must be a nonempty string without NUL")
+        try:
+            kind = FormatTransport(transport)
+        except (ValueError, TypeError) as error:
+            raise ValueError("unsupported transport") from error
+        if representation_id is not None and (
+            kind != FormatTransport.DASH
+            or not isinstance(representation_id, str)
+            or "\0" in representation_id
+        ):
+            raise ValueError(
+                "representation_id is valid only for DASH and must not contain NUL"
+            )
+        if not isinstance(timeout_ms, int) or not 0 <= timeout_ms <= 0xFFFFFFFF:
+            raise ValueError("timeout_ms must be a nonnegative 32-bit integer")
+        if not isinstance(parallelism, int) or not 1 <= parallelism <= 32:
+            raise ValueError("parallelism must be between 1 and 32")
+        if (
+            not isinstance(max_segment_bytes, int)
+            or not 1 <= max_segment_bytes <= 0xFFFFFFFF
+        ):
+            raise ValueError("max_segment_bytes must be between 1 and 4294967295")
+        if progress is not None and not callable(progress):
+            raise TypeError("progress must be callable")
+        options = _DownloadOptions()
+        self._library.getmedia_download_options_init(ctypes.byref(options))
+        options.transport = kind
+        options.timeout_ms = timeout_ms
+        options.parallelism = parallelism
+        options.max_segment_bytes = max_segment_bytes
+        options.representation_id = (
+            representation_id.encode("utf-8") if representation_id is not None else None
+        )
+        raised: list[BaseException] = []
+        if progress is not None:
+
+            def invoke(written: int, _userdata: int) -> int:
+                try:
+                    return int(bool(progress(written)))
+                except BaseException as error:
+                    raised.append(error)
+                    return 0
+
+            callback = _Progress(invoke)
+            options.progress = callback
+        with self._lock:
+            if not self._handle:
+                raise ValueError("client is closed")
+            status = self._library.getmedia_download_file(
+                self._handle,
+                url.encode("utf-8"),
+                output_path.encode("utf-8"),
+                ctypes.byref(options),
+            )
+        if raised:
+            raise raised[0]
+        _check(status)
 
     def close(self) -> None:
         """Cancel active streams and wait for native runtime shutdown."""

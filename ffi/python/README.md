@@ -41,6 +41,13 @@ separate audio/video groups. Live, encrypted and discontinuous playlists are uns
 representation from a static MPD with explicit `SegmentList` URLs. DASH
 templates, ranges, encryption, live MPDs and track muxing are not yet supported.
 
+`client.download(url, path, transport=FormatTransport.DIRECT)` writes through a
+temporary file and replaces the destination only on success. An optional
+`progress(bytes_written)` callback can return `False` to cancel; it runs on the
+calling thread and must not reenter the client. HLS and DASH transports use the
+same bounded segmented streams described above. Resume and transcoding are not
+yet supported.
+
 The template's prime example is still present while the project is migrated:
 
 Build the native shared library, then set `GETMEDIA_LIBRARY` to its full
