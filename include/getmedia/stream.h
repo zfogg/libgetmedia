@@ -88,9 +88,10 @@ GETMEDIA_EXPORT void getmedia_hls_stream_release(getmedia_hls_stream *stream);
 GETMEDIA_EXPORT void getmedia_hls_stream_close(getmedia_hls_stream *stream);
 
 /* Opens one representation from a static DASH MPD with explicit SegmentList
- * URLs. representation_id=NULL selects the first representation. This is one
- * track, not a mux of separate audio and video. Template addressing, ranges,
- * encryption, dynamic MPDs and multiple periods are currently unsupported.
+ * URLs or bounded SegmentTemplate timelines. representation_id=NULL selects
+ * the first representation. This is one track, not a mux of separate audio and
+ * video. Open-ended timelines, byte ranges, encryption, dynamic MPDs and
+ * multiple periods are currently unsupported.
  * The same manifest and bounded segment limits as HLS apply. */
 GETMEDIA_EXPORT getmedia_stream_status getmedia_dash_stream_open_url(
     getmedia_context *context, const char *url, const char *representation_id,

@@ -297,7 +297,7 @@ class Client:
         parallelism: int = 4,
         max_segment_bytes: int = 8 * 1024 * 1024,
     ) -> Stream:
-        """Fetch a static SegmentList MPD and open one representation.
+        """Fetch a supported static MPD and open one representation.
 
         Playlist fetching blocks. The first representation is selected when
         representation_id is None; no audio/video muxing is performed.

@@ -38,8 +38,9 @@ media playlist and returns an ordered stream with bounded parallel segment
 fetching. A master playlist selects its highest-bandwidth variant without
 separate audio/video groups. Live, encrypted and discontinuous playlists are unsupported.
 `client.open_dash_stream(mpd_url, representation_id="video")` opens one
-representation from a static MPD with explicit `SegmentList` URLs. DASH
-templates, ranges, encryption, live MPDs and track muxing are not yet supported.
+representation from a static MPD with explicit `SegmentList` URLs or bounded
+`SegmentTemplate` timelines. Ranges, open-ended timelines, encryption, live
+MPDs and track muxing are not yet supported.
 
 `client.download(url, path, transport=FormatTransport.DIRECT)` writes through a
 temporary file and replaces the destination only on success. An optional

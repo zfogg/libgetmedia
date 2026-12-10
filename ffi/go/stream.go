@@ -132,7 +132,7 @@ func (c *Client) OpenHLS(ctx context.Context, url string, timeoutMS uint32, para
 	return c.openSegmented(ctx, url, nil, timeoutMS, parallelism, maxSegmentBytes, false)
 }
 
-// OpenDASH opens one representation from a static SegmentList MPD. A nil ID
+// OpenDASH opens one representation from a supported static MPD. A nil ID
 // chooses the first representation. It does not mux audio and video.
 func (c *Client) OpenDASH(ctx context.Context, url string, representationID *string, timeoutMS uint32, parallelism int, maxSegmentBytes int) (*Stream, error) {
 	return c.openSegmented(ctx, url, representationID, timeoutMS, parallelism, maxSegmentBytes, true)

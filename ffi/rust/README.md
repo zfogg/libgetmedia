@@ -22,5 +22,5 @@ Dropping a stream cancels it; dropping the client cancels and drains its active
 streams. Private network access is disabled unless explicitly enabled. This
 experimental interface is blocking. HLS supports unencrypted VOD media and
 selected master playlists; DASH supports a single representation from a static
-SegmentList MPD. Manifest opening blocks, and asynchronous Rust APIs, website
+SegmentList or bounded timeline MPD. Manifest opening blocks, and asynchronous Rust APIs, website
 extraction and track muxing remain to be implemented.

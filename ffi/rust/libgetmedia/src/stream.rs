@@ -90,7 +90,7 @@ impl Client {
             .ok_or(StreamError(6))
     }
 
-    /// Fetches a static SegmentList MPD and opens one selected representation.
+    /// Fetches a supported static MPD and opens one selected representation.
     /// None chooses the first representation; separate tracks are not muxed.
     pub fn open_dash(
         &self,

@@ -20,7 +20,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(b"not media")
             return
-        if self.path == "/page":
+        if self.path == "/hls/template.mpd":
+            body = (
+                b"<MPD xmlns='urn:mpeg:dash:schema:mpd:2011'><Period><AdaptationSet>"
+                b"<SegmentTemplate initialization='$RepresentationID$/init' media='$RepresentationID$/$Number%02d$'>"
+                b"<SegmentTimeline><S t='0' d='1' r='1'/></SegmentTimeline></SegmentTemplate>"
+                b"<Representation id='video'/></AdaptationSet></Period></MPD>"
+            )
+        elif self.path == "/hls/video/init":
+            body = b"first-"
+        elif self.path == "/hls/video/01":
+            body = b"second-"
+        elif self.path == "/hls/video/02":
+            body = b"third"
+        elif self.path == "/page":
             body = (
                 b"<!doctype html><html><head><title>Fallback</title>"
                 b"<meta property='og:title' content='Sample &amp; more'>"

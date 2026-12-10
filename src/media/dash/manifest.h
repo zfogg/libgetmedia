@@ -3,7 +3,8 @@
 
 #include "../hls/playlist.h"
 
-/* Parse a static DASH MPD containing explicit SegmentList URLs. Returns an
+/* Parse a static DASH MPD with explicit SegmentList URLs or bounded template
+ * timelines. Returns an
  * ordered segment plan (initialization first) compatible with the bounded
  * segment scheduler. representation_id may be NULL to select the first
  * representation. DTDs, dynamic MPDs, encryption, byte ranges, multiple

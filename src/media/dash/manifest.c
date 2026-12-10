@@ -4,6 +4,7 @@
 #include <libxml/tree.h>
 #include <limits.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -100,6 +101,200 @@ static getmedia_hls_status append_url(getmedia_hls_playlist *plan,
   return GETMEDIA_HLS_OK;
 }
 
+static int unsigned_decimal(const xmlChar *text, uint64_t *out) {
+  if (!text || !*text)
+    return 0;
+  uint64_t n = 0;
+  for (const xmlChar *p = text; *p; ++p) {
+    unsigned digit = (unsigned)(*p - '0');
+    if (digit > 9 || n > (UINT64_MAX - digit) / 10)
+      return 0;
+    n = n * 10 + digit;
+  }
+  *out = n;
+  return 1;
+}
+
+/* Expand only standard identifiers and bounded zero-padding widths. A fixed
+ * output limit prevents a hostile manifest from amplifying memory use. */
+static getmedia_hls_status
+expand_template(const xmlChar *pattern, const xmlChar *id,
+                const xmlChar *bandwidth, uint64_t number, uint64_t time,
+                int initialization, char output[8192]) {
+  if (!pattern || !*pattern)
+    return GETMEDIA_HLS_INVALID;
+  size_t pos = 0, i = 0;
+  int used_number = 0, used_time = 0;
+  while (pattern[i]) {
+    if (pattern[i] != '$' || pattern[i + 1] == '$') {
+      if (pos == 8191)
+        return GETMEDIA_HLS_LIMIT;
+      output[pos++] = (char)pattern[i++];
+      if (output[pos - 1] == '$')
+        ++i;
+      continue;
+    }
+    size_t start = ++i;
+    while (pattern[i] && pattern[i] != '$')
+      ++i;
+    if (!pattern[i] || i - start >= 64)
+      return GETMEDIA_HLS_INVALID;
+    char token[64];
+    memcpy(token, pattern + start, i - start);
+    token[i - start] = 0;
+    ++i;
+    char *format = strchr(token, '%');
+    unsigned width = 0;
+    if (format) {
+      *format++ = 0;
+      if (*format++ != '0' || *format < '1' || *format > '9')
+        return GETMEDIA_HLS_INVALID;
+      while (*format >= '0' && *format <= '9') {
+        width = width * 10 + (unsigned)(*format++ - '0');
+        if (width > 20)
+          return GETMEDIA_HLS_LIMIT;
+      }
+      if (*format++ != 'd' || *format)
+        return GETMEDIA_HLS_INVALID;
+    }
+    const char *text = NULL;
+    char digits[32];
+    uint64_t value = 0;
+    if (!strcmp(token, "RepresentationID")) {
+      if (width || !id || !*id)
+        return GETMEDIA_HLS_INVALID;
+      for (const xmlChar *p = id; *p; ++p)
+        if (!((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') ||
+              (*p >= '0' && *p <= '9') || *p == '-' || *p == '_' || *p == '.' ||
+              *p == '~'))
+          return GETMEDIA_HLS_UNSUPPORTED;
+      text = (const char *)id;
+    } else {
+      if (!strcmp(token, "Number")) {
+        if (initialization)
+          return GETMEDIA_HLS_INVALID;
+        value = number;
+        used_number = 1;
+      } else if (!strcmp(token, "Time")) {
+        if (initialization)
+          return GETMEDIA_HLS_INVALID;
+        value = time;
+        used_time = 1;
+      } else if (!strcmp(token, "Bandwidth")) {
+        if (!unsigned_decimal(bandwidth, &value))
+          return GETMEDIA_HLS_INVALID;
+      } else
+        return GETMEDIA_HLS_UNSUPPORTED;
+      if (used_number && used_time)
+        return GETMEDIA_HLS_INVALID;
+      int n = snprintf(digits, sizeof(digits), "%0*llu", (int)width,
+                       (unsigned long long)value);
+      if (n < 0 || (size_t)n >= sizeof(digits))
+        return GETMEDIA_HLS_LIMIT;
+      text = digits;
+    }
+    size_t n = strlen(text);
+    if (n > 8191 - pos)
+      return GETMEDIA_HLS_LIMIT;
+    memcpy(output + pos, text, n);
+    pos += n;
+  }
+  output[pos] = 0;
+  return GETMEDIA_HLS_OK;
+}
+
+static getmedia_hls_status expand_timeline(getmedia_hls_playlist *plan,
+                                           xmlNode *templ,
+                                           xmlNode *representation,
+                                           const char *base,
+                                           size_t max_segments) {
+  getmedia_hls_status status = GETMEDIA_HLS_INVALID;
+  xmlChar *media = xmlGetProp(templ, BAD_CAST "media");
+  xmlChar *init = xmlGetProp(templ, BAD_CAST "initialization");
+  xmlChar *start = xmlGetProp(templ, BAD_CAST "startNumber");
+  xmlChar *id = xmlGetProp(representation, BAD_CAST "id");
+  xmlChar *bandwidth = xmlGetProp(representation, BAD_CAST "bandwidth");
+  uint64_t number = 1, timestamp = 0;
+  if (!media || (start && !unsigned_decimal(start, &number)))
+    goto done;
+  xmlNode *timeline = NULL;
+  for (xmlNode *p = templ->children; p; p = p->next) {
+    if (node_is(p, "SegmentTimeline")) {
+      if (timeline) {
+        status = GETMEDIA_HLS_UNSUPPORTED;
+        goto done;
+      }
+      timeline = p;
+    }
+  }
+  if (!timeline) {
+    status = GETMEDIA_HLS_UNSUPPORTED;
+    goto done;
+  }
+  char expanded[8192];
+  if (init) {
+    status = expand_template(init, id, bandwidth, number, 0, 1, expanded);
+    if (status != GETMEDIA_HLS_OK)
+      goto done;
+    status = append_url(plan, max_segments, base, BAD_CAST expanded);
+    if (status != GETMEDIA_HLS_OK)
+      goto done;
+  }
+  size_t media_count = 0;
+  for (xmlNode *p = timeline->children; p; p = p->next) {
+    if (!node_is(p, "S"))
+      continue;
+    if (xmlHasProp(p, BAD_CAST "n")) {
+      status = GETMEDIA_HLS_UNSUPPORTED;
+      goto done;
+    }
+    xmlChar *t = xmlGetProp(p, BAD_CAST "t");
+    xmlChar *d = xmlGetProp(p, BAD_CAST "d");
+    xmlChar *r = xmlGetProp(p, BAD_CAST "r");
+    uint64_t duration = 0, repeat = 0;
+    int negative = r && r[0] == '-';
+    int valid = (!t || unsigned_decimal(t, &timestamp)) &&
+                unsigned_decimal(d, &duration) && duration &&
+                (!r || (!negative && unsigned_decimal(r, &repeat)));
+    xmlFree(t);
+    xmlFree(d);
+    xmlFree(r);
+    if (!valid) {
+      status = negative ? GETMEDIA_HLS_UNSUPPORTED : GETMEDIA_HLS_INVALID;
+      goto done;
+    }
+    if (repeat >= max_segments ||
+        plan->count > max_segments - (size_t)(repeat + 1)) {
+      status = GETMEDIA_HLS_LIMIT;
+      goto done;
+    }
+    for (uint64_t j = 0; j <= repeat; ++j) {
+      status =
+          expand_template(media, id, bandwidth, number, timestamp, 0, expanded);
+      if (status != GETMEDIA_HLS_OK)
+        goto done;
+      status = append_url(plan, max_segments, base, BAD_CAST expanded);
+      if (status != GETMEDIA_HLS_OK)
+        goto done;
+      ++media_count;
+      if (number == UINT64_MAX || timestamp > UINT64_MAX - duration) {
+        status = GETMEDIA_HLS_LIMIT;
+        goto done;
+      }
+      ++number;
+      timestamp += duration;
+    }
+  }
+  status = media_count ? GETMEDIA_HLS_OK : GETMEDIA_HLS_INVALID;
+done:
+  xmlFree(media);
+  xmlFree(init);
+  xmlFree(start);
+  xmlFree(id);
+  xmlFree(bandwidth);
+  return status;
+}
+
 getmedia_hls_status gm_dash_parse(const char *xml, size_t length,
                                   const char *manifest_url,
                                   const char *representation_id,
@@ -177,26 +372,45 @@ getmedia_hls_status gm_dash_parse(const char *xml, size_t length,
   }
   if (!representation)
     goto done;
-  if (protected_content(adaptation) || protected_content(representation) ||
-      has_addressing(adaptation)) {
+  if (protected_content(adaptation) || protected_content(representation)) {
     status = GETMEDIA_HLS_UNSUPPORTED;
     goto done;
   }
-  xmlNode *list = NULL;
-  for (xmlNode *p = representation->children; p; p = p->next) {
-    if (node_is(p, "SegmentTemplate") || node_is(p, "SegmentBase")) {
+  xmlNode *list = NULL, *templ = NULL;
+  for (xmlNode *p = adaptation->children; p; p = p->next) {
+    if (node_is(p, "SegmentList") || node_is(p, "SegmentBase")) {
       status = GETMEDIA_HLS_UNSUPPORTED;
       goto done;
     }
+    if (node_is(p, "SegmentTemplate")) {
+      if (templ) {
+        status = GETMEDIA_HLS_UNSUPPORTED;
+        goto done;
+      }
+      templ = p;
+    }
+  }
+  for (xmlNode *p = representation->children; p; p = p->next) {
+    if (node_is(p, "SegmentBase")) {
+      status = GETMEDIA_HLS_UNSUPPORTED;
+      goto done;
+    }
+    if (node_is(p, "SegmentTemplate")) {
+      if (templ || list) {
+        status = GETMEDIA_HLS_UNSUPPORTED;
+        goto done;
+      }
+      templ = p;
+    }
     if (node_is(p, "SegmentList")) {
-      if (list) {
+      if (list || templ) {
         status = GETMEDIA_HLS_UNSUPPORTED;
         goto done;
       }
       list = p;
     }
   }
-  if (!list) {
+  if (!list && !templ) {
     status = GETMEDIA_HLS_UNSUPPORTED;
     goto done;
   }
@@ -210,6 +424,14 @@ getmedia_hls_status gm_dash_parse(const char *xml, size_t length,
     goto done;
   }
   plan->end_list = 1;
+  if (templ) {
+    status = expand_timeline(plan, templ, representation, base, max_segments);
+    if (status != GETMEDIA_HLS_OK)
+      goto done;
+    *out = plan;
+    plan = NULL;
+    goto done;
+  }
   int initialization_seen = 0, media_seen = 0;
   for (xmlNode *p = list->children; p; p = p->next) {
     if (node_is(p, "Initialization")) {

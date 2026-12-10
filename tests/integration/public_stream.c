@@ -123,6 +123,20 @@ int main(int argc, char **argv) {
   CHECK(status == GETMEDIA_STREAM_EOF && total == 18 &&
         !memcmp(bytes, "first-second-third", total));
   getmedia_dash_stream_close(dash);
+  CHECK(snprintf(playlist, sizeof(playlist), "%shls/template.mpd", argv[1]) <
+        (int)sizeof(playlist));
+  CHECK(getmedia_dash_stream_open_url(context, playlist, "video", 5000, 2, 1024,
+                                      &dash) == GETMEDIA_STREAM_OK);
+  total = 0;
+  while ((status = getmedia_dash_stream_read(dash, bytes + total,
+                                             sizeof(bytes) - total, &count)) ==
+         GETMEDIA_STREAM_OK)
+    total += count;
+  CHECK(status == GETMEDIA_STREAM_EOF && total == 18 &&
+        !memcmp(bytes, "first-second-third", total));
+  getmedia_dash_stream_close(dash);
+  CHECK(snprintf(playlist, sizeof(playlist), "%shls/manifest.mpd", argv[1]) <
+        (int)sizeof(playlist));
   CHECK(getmedia_dash_stream_open_url(context, playlist, "missing", 5000, 2,
                                       1024, &dash) ==
             GETMEDIA_STREAM_INVALID_ARGUMENT &&
