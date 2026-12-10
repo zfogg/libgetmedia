@@ -16,7 +16,7 @@ RUN case "${TARGETARCH:-$(uname -m)}" in \
     printf '%s  %s\n' "$checksum" /tmp/dprint.zip | sha256sum --check && \
     unzip /tmp/dprint.zip dprint -d /usr/local/bin && rm /tmp/dprint.zip
 RUN mkdir -p /work && chown 1000:1000 /work
-ENV PATH=/opt/cxx-tools/bin:$PATH HOME=/tmp CXX_TEMPLATE_DOCKER_DISTRO=ubuntu
+ENV PATH=/opt/cxx-tools/bin:$PATH HOME=/tmp GETMEDIA_DOCKER_DISTRO=ubuntu
 USER 1000:1000
 WORKDIR /work
 CMD ["make", "test"]

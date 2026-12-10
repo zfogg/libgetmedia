@@ -1,34 +1,13 @@
-# cxx-template
+# libgetmedia
 
 A reusable C and C++ repository template, illustrated by a C prime-sieve
 library, a C++ CLI, and Rust and Go bindings. The native library exposes a
 small C ABI with explicit ownership and shared and static builds.
 
-<!-- TEMPLATE_SETUP_START -->
+## Setup
 
-## Create a project
+Clone [the repository](https://github.com/zfogg/libgetmedia) with submodules, then run `make setup`.
 
-1. Choose **Use this template** on [GitHub](https://github.com/zfogg/cxx-template),
-   create your repository, and clone it with `git clone --recurse-submodules`.
-2. Run `make setup`. It checks the toolchain, initializes submodules,
-   bootstraps Raplace, and installs the local formatting hook.
-3. Preview and initialize a clean checkout:
-
-   ```sh
-   make init PROJECT_NAME=my-project PROJECT_OWNER=my-account DRY_RUN=1
-   make init PROJECT_NAME=my-project PROJECT_OWNER=my-account
-   ```
-
-   Review and commit the resulting changes. Initialization refuses a dirty
-   checkout and a second initialization. `python3 scripts/init-project.py
-   --help` lists options for a different repository name, description, version,
-   C symbol prefix, library and CLI names, Rust package names, Go module and
-   package, and omission of Rust, Go or Python bindings. Pass `PYTHON=python` to make
-   on Windows if `python3` is unavailable. Existing user files are not replaced.
-4. Build and test as described below. Configure GitHub Pages to use GitHub
-   Actions in the new repository's settings when publishing documentation.
-
-<!-- TEMPLATE_SETUP_END -->
 
 ## Build and test
 
@@ -75,34 +54,34 @@ Release, RelWithDebInfo, MinSizeRel, shared-only, static-only, minimal,
 ASan/UBSan, TSan and coverage configurations. Personal CMake presets belong in
 the ignored `CMakeUserPresets.json`.
 
-The default build produces `libcxx-template` and `libcxx-template-static`
-targets, plus the `cxx-template` executable. The CLI links statically when
-available; `CXX_TEMPLATE_CLI_LINKAGE` can select `static` or `shared`.
+The default build produces `liblibgetmedia` and `liblibgetmedia-static`
+targets, plus the `getmedia` executable. The CLI links statically when
+available; `GETMEDIA_CLI_LINKAGE` can select `static` or `shared`.
 
 ```sh
-cxx-template --nth 10   # 29
-cxx-template --to-nth 5 # 2, 3, 5, 7, 11, one per line
-cxx-template --version
+getmedia --nth 10   # 29
+getmedia --to-nth 5 # 2, 3, 5, 7, 11, one per line
+getmedia --version
 ```
 
 Without arguments the CLI streams primes until interrupted or its output pipe
-closes. The public API lives in `include/cxx-template/lib.h`. Iterator contexts
+closes. The public API lives in `include/libgetmedia/lib.h`. Iterator contexts
 are independently owned, and callers synchronize concurrent access to the
-same context. `cxx_template_iterator_destroy` releases a context; output
+same context. `getmedia_iterator_destroy` releases a context; output
 buffers remain caller-owned. See [the C guide](docs/c.md) for the algorithm and
 memory limits.
 
-For a bounded stream, C callers can use `cxx_template_for_each_prime` with a
+For a bounded stream, C callers can use `getmedia_for_each_prime` with a
 callback and context; returning zero stops traversal. Rust callers can use
 `Primes::new()?.take(n).try_for_each(...)`, and Go callers can loop over
 `Iterator.Next()` and close the iterator when finished. These approaches do not
 collect the prime list. The CLI's `--to-nth` uses the C callback API.
 
 The Python bindings in `ffi/python` are a separate uv project. Build the shared
-library and set `CXX_TEMPLATE_LIBRARY` to its full path, then run `uv sync
+library and set `GETMEDIA_LIBRARY` to its full path, then run `uv sync
 --locked` and `uv run pytest` in that directory. `Primes` is a lazy iterator
 and context manager; `nth(1001)` returns `7927`. The tests use pytest-xdist.
-Enable `CXX_TEMPLATE_BUILD_PYTHON=ON` to add the `python-test` target and CTest
+Enable `GETMEDIA_BUILD_PYTHON=ON` to add the `python-test` target and CTest
 integration; it requires the shared library and uv.
 
 ## Install and consume
@@ -113,20 +92,20 @@ and generated headers, CLI, license, CMake package, and pkg-config metadata.
 build's install manifest after verifying they lie inside the prefix. `make
 rebuild` removes the selected build directory and builds again, retaining
 dependency caches.
-From a separate CMake project use `find_package(cxx-template CONFIG REQUIRED)`
-and link `cxx-template::static` or `cxx-template::shared`. Set
+From a separate CMake project use `find_package(libgetmedia CONFIG REQUIRED)`
+and link `libgetmedia::static` or `libgetmedia::shared`. Set
 `CMAKE_PREFIX_PATH` to the installation prefix. The C consumer in
 `tests/cmake-consumer` demonstrates this approach. Set `PKG_CONFIG_PATH` to the
 installed `lib/pkgconfig` directory for pkg-config consumers.
 
 The Rust workspace in `ffi/rust` contains a low-level sys crate and a safe
-iterator wrapper. Set `CXX_TEMPLATE_LIB_DIR` to the directory containing the
+iterator wrapper. Set `GETMEDIA_LIB_DIR` to the directory containing the
 built native library before running `cargo test --workspace`; set
-`CXX_TEMPLATE_LINK=shared` for shared linkage. Go uses cgo and pkg-config:
+`GETMEDIA_LINK=shared` for shared linkage. Go uses cgo and pkg-config:
 install the library, set `PKG_CONFIG_PATH`, and run `go test ./...` from
 `ffi/go`. Shared libraries must also be discoverable by the platform loader.
 CMake can enable the optional build-tree checks with
-`-DCXX_TEMPLATE_BUILD_RUST=ON -DCXX_TEMPLATE_BUILD_GO=ON`; the corresponding
+`-DGETMEDIA_BUILD_RUST=ON -DGETMEDIA_BUILD_GO=ON`; the corresponding
 targets are `rust-test` and `go-test`. If a binding directory is intentionally
 removed, leave its CMake option disabled.
 
@@ -138,22 +117,22 @@ rustdoc, Golds and pdoc; `make docs-check`, `make docs-c`, `make docs-cxx`,
 tooling is locked with uv. The standalone equivalent is `cmake -S docs -B
 build/docs` followed by `cmake --build build/docs --target docs`. Generated
 pages go to `build/docs/site`; the intended hosted site is
-<https://zfogg.github.io/cxx-template/>.
+<https://zfogg.github.io/libgetmedia/>.
 
 Downloaded dependencies and their build products live under
 `.cmake-cache/<BuildType>/{src,build}/<platform>`; Docker and WSL insert their
 distribution before the build type. The platform includes the target OS,
 architecture and compiler, with separate sanitizer and musl variants.
 Catch2 is pinned and its source checkout is validated before reuse. Set
-`CXX_TEMPLATE_OFFLINE=ON` when the required source is already cached. `make
+`GETMEDIA_OFFLINE=ON` when the required source is already cached. `make
 clean` removes the selected build directory and keeps the cache; `make
 clean-deps` explicitly removes the entire dependency cache. Compiler caching
 uses the shared cmake-utils launcher, preferring sccache to ccache.
 
 Raplace is built once as a host executable in the Release dependency cache,
 including its Cargo download cache. Set `RAPLACE_EXECUTABLE` to an existing
-host binary to skip its Cargo bootstrap; `CXX_TEMPLATE_HOST_TARGET_DIR` and
-`CXX_TEMPLATE_HOST_CARGO_HOME` override its cache locations. Use `make
+host binary to skip its Cargo bootstrap; `GETMEDIA_HOST_TARGET_DIR` and
+`GETMEDIA_HOST_CARGO_HOME` override its cache locations. Use `make
 cache-stats` to inspect compiler-cache statistics and `make cache-check` to
 verify hits across clean builds. `make benchmark`, `make sanitize`, `make
 coverage`, and `make release` run their respective local checks. See
@@ -161,8 +140,8 @@ coverage`, and `make release` run their respective local checks. See
 
 The Dockerfiles in `docker/` provide Ubuntu and Fedora development images.
 For example, build with `docker build -f docker/Dockerfile.ubuntu -t
-cxx-template-dev .` and run with `docker run --rm --user "$(id -u):$(id -g)"
--v "$PWD:/workspace" -w /workspace cxx-template-dev make test`. Using the
+libgetmedia-dev .` and run with `docker run --rm --user "$(id -u):$(id -g)"
+-v "$PWD:/workspace" -w /workspace libgetmedia-dev make test`. Using the
 host UID and a mounted workspace keeps its `.cmake-cache` persistent and
 avoids root-owned project files. Set `DEPENDENCY_CACHE_HOST_DISTRO` when
 configuring CMake if automatic container distribution detection needs an override.

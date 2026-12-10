@@ -1,4 +1,4 @@
 #include "version.h"
-#include <cxx-template/lib.h>
+#include <libgetmedia/lib.h>
 
-const char *cxx_template_version(void) { return CXX_TEMPLATE_VERSION; }
+const char *getmedia_version(void) { return GETMEDIA_VERSION; }

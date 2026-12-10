@@ -12,8 +12,8 @@ wheels = [
 ]
 
 [[package]]
-name = "cxx-template-python"
-version = "0.5.0"
+name = "libgetmedia-python"
+version = "0.1.0"
 source = { editable = "." }
 
 [package.dev-dependencies]

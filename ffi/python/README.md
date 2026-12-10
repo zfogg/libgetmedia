@@ -1,12 +1,12 @@
 # Python bindings
 
-Build the native shared library, then set `CXX_TEMPLATE_LIBRARY` to its full
+Build the native shared library, then set `GETMEDIA_LIBRARY` to its full
 path. Run `uv sync --locked` to install the project and its test dependencies,
 then `uv run pytest` to run the test with two pytest-xdist workers.
 
 ```python
 from itertools import islice
-from cxx_template import Primes, nth
+from getmedia import Primes, nth
 
 assert nth(1001) == 7927
 with Primes() as primes:

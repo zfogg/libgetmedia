@@ -1,4 +1,4 @@
-#include <cxx-template/lib.h>
+#include <libgetmedia/lib.h>
 #include <recast/recast.h>
 
 #include <stdlib.h>
@@ -6,7 +6,7 @@
 
 enum { SEGMENT_SIZE = 32768 };
 
-struct cxx_template_iterator {
+struct getmedia_iterator {
   uint64_t low;
   size_t position;
   size_t length;
@@ -27,11 +27,11 @@ static uint64_t integer_sqrt(uint64_t n) {
   return lo;
 }
 
-static cxx_template_status fill_segment(cxx_template_iterator *it) {
+static getmedia_status fill_segment(getmedia_iterator *it) {
   uint64_t low = it->low;
   if (it->length != 0) {
     if (low > UINT64_MAX - (uint64_t)it->length)
-      return CXX_TEMPLATE_EXHAUSTED;
+      return GETMEDIA_EXHAUSTED;
     low += (uint64_t)it->length;
   }
   const uint64_t remaining = UINT64_MAX - low;
@@ -40,10 +40,10 @@ static cxx_template_status fill_segment(cxx_template_iterator *it) {
   const uint64_t high = low + (uint64_t)length - 1;
   const uint64_t root = integer_sqrt(high);
   if (root >= SIZE_MAX)
-    return CXX_TEMPLATE_OUT_OF_MEMORY;
+    return GETMEDIA_OUT_OF_MEMORY;
   unsigned char *base = (unsigned char *)calloc((size_t)root + 1, 1);
   if (!base)
-    return CXX_TEMPLATE_OUT_OF_MEMORY;
+    return GETMEDIA_OUT_OF_MEMORY;
   defer(free(base));
   memset(it->composite, 0, length);
   for (uint64_t p = 2; p <= root; ++p) {
@@ -69,93 +69,93 @@ static cxx_template_status fill_segment(cxx_template_iterator *it) {
   it->low = low;
   it->length = length;
   it->position = 0;
-  return CXX_TEMPLATE_OK;
+  return GETMEDIA_OK;
 }
 
-cxx_template_status cxx_template_iterator_create(cxx_template_iterator **out) {
+getmedia_status getmedia_iterator_create(getmedia_iterator **out) {
   if (!out)
-    return CXX_TEMPLATE_INVALID_ARGUMENT;
-  *out = (cxx_template_iterator *)calloc(1, sizeof(**out));
+    return GETMEDIA_INVALID_ARGUMENT;
+  *out = (getmedia_iterator *)calloc(1, sizeof(**out));
   if (!*out)
-    return CXX_TEMPLATE_OUT_OF_MEMORY;
+    return GETMEDIA_OUT_OF_MEMORY;
   (*out)->low = 2;
-  return CXX_TEMPLATE_OK;
+  return GETMEDIA_OK;
 }
 
-cxx_template_status cxx_template_iterator_next(cxx_template_iterator *it,
+getmedia_status getmedia_iterator_next(getmedia_iterator *it,
                                                uint64_t *out) {
   if (!it || !out)
-    return CXX_TEMPLATE_INVALID_ARGUMENT;
+    return GETMEDIA_INVALID_ARGUMENT;
   for (;;) {
     if (it->position == it->length) {
-      cxx_template_status status = fill_segment(it);
-      if (status != CXX_TEMPLATE_OK)
+      getmedia_status status = fill_segment(it);
+      if (status != GETMEDIA_OK)
         return status;
     }
     while (it->position < it->length) {
       size_t i = it->position++;
       if (!it->composite[i]) {
         *out = it->low + (uint64_t)i;
-        return CXX_TEMPLATE_OK;
+        return GETMEDIA_OK;
       }
     }
   }
 }
 
-void cxx_template_iterator_destroy(cxx_template_iterator *it) { free(it); }
+void getmedia_iterator_destroy(getmedia_iterator *it) { free(it); }
 
-cxx_template_status cxx_template_nth(uint64_t n, uint64_t *out) {
+getmedia_status getmedia_nth(uint64_t n, uint64_t *out) {
   if (!n || !out)
-    return CXX_TEMPLATE_INVALID_ARGUMENT;
-  cxx_template_iterator *it;
-  cxx_template_status status = cxx_template_iterator_create(&it);
-  if (status != CXX_TEMPLATE_OK)
+    return GETMEDIA_INVALID_ARGUMENT;
+  getmedia_iterator *it;
+  getmedia_status status = getmedia_iterator_create(&it);
+  if (status != GETMEDIA_OK)
     return status;
-  defer(cxx_template_iterator_destroy(it));
+  defer(getmedia_iterator_destroy(it));
   for (uint64_t i = 0; i < n; ++i) {
-    status = cxx_template_iterator_next(it, out);
-    if (status != CXX_TEMPLATE_OK)
+    status = getmedia_iterator_next(it, out);
+    if (status != GETMEDIA_OK)
       break;
   }
   return status;
 }
 
-cxx_template_status cxx_template_first(size_t count, uint64_t *out) {
+getmedia_status getmedia_first(size_t count, uint64_t *out) {
   if (count && !out)
-    return CXX_TEMPLATE_INVALID_ARGUMENT;
-  cxx_template_iterator *it;
-  cxx_template_status status = cxx_template_iterator_create(&it);
-  if (status != CXX_TEMPLATE_OK)
+    return GETMEDIA_INVALID_ARGUMENT;
+  getmedia_iterator *it;
+  getmedia_status status = getmedia_iterator_create(&it);
+  if (status != GETMEDIA_OK)
     return status;
-  defer(cxx_template_iterator_destroy(it));
+  defer(getmedia_iterator_destroy(it));
   for (size_t i = 0; i < count; ++i) {
-    status = cxx_template_iterator_next(it, &out[i]);
-    if (status != CXX_TEMPLATE_OK)
+    status = getmedia_iterator_next(it, &out[i]);
+    if (status != GETMEDIA_OK)
       break;
   }
   return status;
 }
 
-cxx_template_status cxx_template_for_each_prime(
-    uint64_t count, cxx_template_prime_callback callback, void *context) {
+getmedia_status getmedia_for_each_prime(
+    uint64_t count, getmedia_prime_callback callback, void *context) {
   if (!callback)
-    return CXX_TEMPLATE_INVALID_ARGUMENT;
+    return GETMEDIA_INVALID_ARGUMENT;
   if (!count)
-    return CXX_TEMPLATE_OK;
-  cxx_template_iterator *it;
-  cxx_template_status status = cxx_template_iterator_create(&it);
-  if (status != CXX_TEMPLATE_OK)
+    return GETMEDIA_OK;
+  getmedia_iterator *it;
+  getmedia_status status = getmedia_iterator_create(&it);
+  if (status != GETMEDIA_OK)
     return status;
-  defer(cxx_template_iterator_destroy(it));
+  defer(getmedia_iterator_destroy(it));
   closure(visit, int, (uint64_t value), (copy(callback), copy(context)),
           { return callback(value, context); });
   for (uint64_t i = 0; i < count; ++i) {
     uint64_t prime;
-    status = cxx_template_iterator_next(it, &prime);
-    if (status != CXX_TEMPLATE_OK)
+    status = getmedia_iterator_next(it, &prime);
+    if (status != GETMEDIA_OK)
       break;
     if (!visit(prime)) {
-      status = CXX_TEMPLATE_STOPPED;
+      status = GETMEDIA_STOPPED;
       break;
     }
   }

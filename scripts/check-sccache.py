@@ -67,8 +67,8 @@ try:
                 "-DCMAKE_BUILD_TYPE=Debug",
                 "-DCMAKE_C_COMPILER=" + env.get("C_COMPILER", "clang"),
                 "-DCMAKE_CXX_COMPILER=" + env.get("CXX_COMPILER", "clang++"),
-                "-DCXX_TEMPLATE_BUILD_TESTS=OFF",
-                "-DCXX_TEMPLATE_BUILD_SHARED=OFF",
+                "-DGETMEDIA_BUILD_TESTS=OFF",
+                "-DGETMEDIA_BUILD_SHARED=OFF",
             ]
             if env.get("RAPLACE_EXECUTABLE"):
                 args.append("-DRAPLACE_EXECUTABLE=" + env["RAPLACE_EXECUTABLE"])
@@ -78,7 +78,7 @@ try:
                 "--build",
                 str(build),
                 "--parallel",
-                env.get("CXX_TEMPLATE_JOBS", "2"),
+                env.get("GETMEDIA_JOBS", "2"),
             )
             before = hits()
             run(
@@ -87,7 +87,7 @@ try:
                 str(build),
                 "--clean-first",
                 "--parallel",
-                env.get("CXX_TEMPLATE_JOBS", "2"),
+                env.get("GETMEDIA_JOBS", "2"),
             )
             after = hits()
             print(f"sccache hits in {name} fresh tree: {before} -> {after}", flush=True)

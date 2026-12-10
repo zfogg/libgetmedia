@@ -1,4 +1,4 @@
-"""Lazy Python bindings for the native cxx-template prime sieve."""
+"""Lazy Python bindings for the native libgetmedia prime sieve."""
 
 from __future__ import annotations
 
@@ -15,17 +15,17 @@ class NativeError(RuntimeError):
 
 
 def _load_library() -> ctypes.CDLL:
-    explicit = os.environ.get("CXX_TEMPLATE_LIBRARY")
-    directory = os.environ.get("CXX_TEMPLATE_LIB_DIR")
+    explicit = os.environ.get("GETMEDIA_LIBRARY")
+    directory = os.environ.get("GETMEDIA_LIB_DIR")
     if explicit:
         path = explicit
     elif directory:
         if sys.platform == "win32":
-            names = ("cxx-template.dll", "libcxx-template.dll")
+            names = ("getmedia.dll", "libgetmedia.dll")
         elif sys.platform == "darwin":
-            names = ("libcxx-template.dylib",)
+            names = ("libgetmedia.dylib",)
         else:
-            names = ("libcxx-template.so",)
+            names = ("libgetmedia.so",)
         path = str(
             next(
                 (
@@ -37,10 +37,10 @@ def _load_library() -> ctypes.CDLL:
             )
         )
     else:
-        path = ctypes.util.find_library("cxx-template")
+        path = ctypes.util.find_library("getmedia")
         if not path:
             raise NativeError(
-                "Native shared library not found; set CXX_TEMPLATE_LIBRARY to its path"
+                "Native shared library not found; set GETMEDIA_LIBRARY to its path"
             )
     try:
         lib = ctypes.CDLL(path)
@@ -50,14 +50,14 @@ def _load_library() -> ctypes.CDLL:
         ) from error
     handle = ctypes.c_void_p
     uint = ctypes.c_uint64
-    lib.cxx_template_iterator_create.argtypes = [ctypes.POINTER(handle)]
-    lib.cxx_template_iterator_create.restype = ctypes.c_int
-    lib.cxx_template_iterator_next.argtypes = [handle, ctypes.POINTER(uint)]
-    lib.cxx_template_iterator_next.restype = ctypes.c_int
-    lib.cxx_template_iterator_destroy.argtypes = [handle]
-    lib.cxx_template_iterator_destroy.restype = None
-    lib.cxx_template_nth.argtypes = [uint, ctypes.POINTER(uint)]
-    lib.cxx_template_nth.restype = ctypes.c_int
+    lib.getmedia_iterator_create.argtypes = [ctypes.POINTER(handle)]
+    lib.getmedia_iterator_create.restype = ctypes.c_int
+    lib.getmedia_iterator_next.argtypes = [handle, ctypes.POINTER(uint)]
+    lib.getmedia_iterator_next.restype = ctypes.c_int
+    lib.getmedia_iterator_destroy.argtypes = [handle]
+    lib.getmedia_iterator_destroy.restype = None
+    lib.getmedia_nth.argtypes = [uint, ctypes.POINTER(uint)]
+    lib.getmedia_nth.restype = ctypes.c_int
     return lib
 
 
@@ -71,7 +71,7 @@ def nth(n: int) -> int:
     if not isinstance(n, int) or not 0 < n <= (1 << 64) - 1:
         raise ValueError("n must be a positive 64-bit integer")
     result = ctypes.c_uint64()
-    _check(_load_library().cxx_template_nth(n, ctypes.byref(result)))
+    _check(_load_library().getmedia_nth(n, ctypes.byref(result)))
     return result.value
 
 
@@ -81,7 +81,7 @@ class Primes(Iterator[int]):
     def __init__(self) -> None:
         self._library = _load_library()
         self._handle = ctypes.c_void_p()
-        _check(self._library.cxx_template_iterator_create(ctypes.byref(self._handle)))
+        _check(self._library.getmedia_iterator_create(ctypes.byref(self._handle)))
 
     def __iter__(self) -> Primes:
         return self
@@ -90,7 +90,7 @@ class Primes(Iterator[int]):
         if not self._handle:
             raise StopIteration
         value = ctypes.c_uint64()
-        status = self._library.cxx_template_iterator_next(
+        status = self._library.getmedia_iterator_next(
             self._handle, ctypes.byref(value)
         )
         if status == 3:
@@ -103,7 +103,7 @@ class Primes(Iterator[int]):
         """Release the native iterator; repeated calls are harmless."""
         handle = getattr(self, "_handle", None)
         if handle:
-            self._library.cxx_template_iterator_destroy(handle)
+            self._library.getmedia_iterator_destroy(handle)
             self._handle = ctypes.c_void_p()
 
     def __enter__(self) -> Primes:

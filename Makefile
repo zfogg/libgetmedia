@@ -8,9 +8,9 @@ C_COMPILER ?= clang
 CXX_COMPILER ?= clang++
 DOCS_BUILD_DIR ?= build/docs
 RELEASE_OUTPUT ?= dist
-CXX_TEMPLATE_SETUP_BUILD_TYPE := $(BUILD_TYPE)
-CXX_TEMPLATE_JOBS := $(JOBS)
-export CXX_TEMPLATE_SETUP_BUILD_TYPE CXX_TEMPLATE_JOBS
+GETMEDIA_SETUP_BUILD_TYPE := $(BUILD_TYPE)
+GETMEDIA_JOBS := $(JOBS)
+export GETMEDIA_SETUP_BUILD_TYPE GETMEDIA_JOBS
 export PROJECT_NAME PROJECT_OWNER REPOSITORY_NAME PROJECT_DESCRIPTION PROJECT_VERSION SYMBOL_PREFIX LIBRARY_NAME CLI_NAME RUST_PACKAGE RUST_SYS_PACKAGE GO_MODULE GO_PACKAGE WITHOUT_RUST WITHOUT_GO WITHOUT_PYTHON DRY_RUN
 
 .PHONY: help setup init configure build test install uninstall clean rebuild clean-deps cache-stats cache-check format format-check check lint benchmark coverage sanitize release version template docs-configure docs docs-check docs-publish docs-c docs-cxx docs-rust docs-go docs-python
@@ -80,11 +80,11 @@ lint: configure
 	clang-tidy -p "$(BUILD_DIR)" src/lib.c src/version.c src/cli/main.cpp
 
 benchmark:
-	cmake -S . -B "$(BUILD_DIR)" -G Ninja -DCMAKE_BUILD_TYPE="$(BUILD_TYPE)" -DCMAKE_C_COMPILER="$(C_COMPILER)" -DCMAKE_CXX_COMPILER="$(CXX_COMPILER)" -DCXX_TEMPLATE_BUILD_BENCHMARKS=ON $(CMAKE_ARGS)
+	cmake -S . -B "$(BUILD_DIR)" -G Ninja -DCMAKE_BUILD_TYPE="$(BUILD_TYPE)" -DCMAKE_C_COMPILER="$(C_COMPILER)" -DCMAKE_CXX_COMPILER="$(CXX_COMPILER)" -DGETMEDIA_BUILD_BENCHMARKS=ON $(CMAKE_ARGS)
 	cmake --build "$(BUILD_DIR)" --target benchmark --parallel "$(JOBS)"
 
 sanitize:
-	cmake --preset asan-ubsan -DCXX_TEMPLATE_BUILD_TESTS=ON $(CMAKE_ARGS)
+	cmake --preset asan-ubsan -DGETMEDIA_BUILD_TESTS=ON $(CMAKE_ARGS)
 	cmake --build --preset asan-ubsan --parallel "$(JOBS)"
 	ctest --preset asan-ubsan --parallel "$(JOBS)"
 

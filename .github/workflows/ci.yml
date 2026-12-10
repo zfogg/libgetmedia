@@ -124,7 +124,7 @@ jobs:
       CMAKE_BUILD_PARALLEL_LEVEL: 2
       CTEST_PARALLEL_LEVEL: 2
       SCCACHE_GHA_ENABLED: "true"
-      CXX_TEMPLATE_SETUP_BUILD_TYPE: ${{ matrix.build_type }}
+      GETMEDIA_SETUP_BUILD_TYPE: ${{ matrix.build_type }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -176,14 +176,14 @@ jobs:
           cmake -S . -B build/ci -G Ninja
           -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
           -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
-          -DCXX_TEMPLATE_BUILD_SHARED=${{ matrix.shared }}
-          -DCXX_TEMPLATE_BUILD_STATIC=${{ matrix.static }}
-          -DCXX_TEMPLATE_BUILD_RUST=${{ matrix.bindings }}
-          -DCXX_TEMPLATE_BUILD_GO=${{ matrix.bindings }}
-          -DCXX_TEMPLATE_BUILD_PYTHON=${{ matrix.bindings }}
-          -DCXX_TEMPLATE_ENABLE_ASAN=${{ matrix.sanitizer }}
-          -DCXX_TEMPLATE_ENABLE_UBSAN=${{ matrix.sanitizer }}
-          -DCXX_TEMPLATE_WARNINGS_AS_ERRORS=ON
+          -DGETMEDIA_BUILD_SHARED=${{ matrix.shared }}
+          -DGETMEDIA_BUILD_STATIC=${{ matrix.static }}
+          -DGETMEDIA_BUILD_RUST=${{ matrix.bindings }}
+          -DGETMEDIA_BUILD_GO=${{ matrix.bindings }}
+          -DGETMEDIA_BUILD_PYTHON=${{ matrix.bindings }}
+          -DGETMEDIA_ENABLE_ASAN=${{ matrix.sanitizer }}
+          -DGETMEDIA_ENABLE_UBSAN=${{ matrix.sanitizer }}
+          -DGETMEDIA_WARNINGS_AS_ERRORS=ON
       - name: Verify AppleClang Recast regression settings
         if: matrix.name == 'macos-debug-both'
         run: python tests/integration/check_recast_appleclang.py build/ci

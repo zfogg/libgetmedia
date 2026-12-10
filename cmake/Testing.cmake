@@ -1,12 +1,12 @@
 include(FetchContent)
-set(CXX_TEMPLATE_CATCH2_REVISION 2b60af89e23d28eefc081bc930831ee9d45ea58b)
-option(CXX_TEMPLATE_OFFLINE "Disallow fetching dependencies" OFF)
-set(FETCHCONTENT_FULLY_DISCONNECTED ${CXX_TEMPLATE_OFFLINE})
+set(GETMEDIA_CATCH2_REVISION 2b60af89e23d28eefc081bc930831ee9d45ea58b)
+option(GETMEDIA_OFFLINE "Disallow fetching dependencies" OFF)
+set(FETCHCONTENT_FULLY_DISCONNECTED ${GETMEDIA_OFFLINE})
 set(catch_source
-    "${DEPENDENCY_CACHE_SRC_DIR}/catch2/${CXX_TEMPLATE_CATCH2_REVISION}")
+    "${DEPENDENCY_CACHE_SRC_DIR}/catch2/${GETMEDIA_CATCH2_REVISION}")
 string(
   SHA256 build_key
-  "${CMAKE_BINARY_DIR};${CMAKE_CXX_COMPILER};${CMAKE_CXX_COMPILER_VERSION};${CMAKE_CXX_FLAGS};${CMAKE_BUILD_TYPE};${CMAKE_SYSTEM_PROCESSOR};${CMAKE_CXX_COMPILER_TARGET};${CMAKE_TOOLCHAIN_FILE};${CMAKE_LINKER_TYPE};${CMAKE_MSVC_RUNTIME_LIBRARY};${CMAKE_POSITION_INDEPENDENT_CODE};${CXX_TEMPLATE_ENABLE_ASAN};${CXX_TEMPLATE_ENABLE_UBSAN};${CXX_TEMPLATE_ENABLE_TSAN};${CXX_TEMPLATE_ENABLE_COVERAGE};${CXX_TEMPLATE_CATCH2_REVISION}"
+  "${CMAKE_BINARY_DIR};${CMAKE_CXX_COMPILER};${CMAKE_CXX_COMPILER_VERSION};${CMAKE_CXX_FLAGS};${CMAKE_BUILD_TYPE};${CMAKE_SYSTEM_PROCESSOR};${CMAKE_CXX_COMPILER_TARGET};${CMAKE_TOOLCHAIN_FILE};${CMAKE_LINKER_TYPE};${CMAKE_MSVC_RUNTIME_LIBRARY};${CMAKE_POSITION_INDEPENDENT_CODE};${GETMEDIA_ENABLE_ASAN};${GETMEDIA_ENABLE_UBSAN};${GETMEDIA_ENABLE_TSAN};${GETMEDIA_ENABLE_COVERAGE};${GETMEDIA_CATCH2_REVISION}"
 )
 set(catch_build "${DEPENDENCY_CACHE_BUILD_DIR}/catch2/${build_key}")
 file(MAKE_DIRECTORY "${DEPENDENCY_CACHE_SRC_DIR}/catch2")
@@ -20,7 +20,7 @@ if(NOT EXISTS "${catch_source}/.git")
         "Catch2 cache entry is incomplete: ${catch_source}. Remove that entry explicitly before retrying."
     )
   endif()
-  if(CXX_TEMPLATE_OFFLINE)
+  if(GETMEDIA_OFFLINE)
     message(
       FATAL_ERROR
         "Offline mode requires the pinned Catch2 source at ${catch_source}")
@@ -39,7 +39,7 @@ if(NOT EXISTS "${catch_source}/.git")
   execute_process(
     COMMAND
       "${GIT_EXECUTABLE}" -C "${catch_temporary}" checkout --detach
-      "${CXX_TEMPLATE_CATCH2_REVISION}"
+      "${GETMEDIA_CATCH2_REVISION}"
     RESULT_VARIABLE checkout_result)
   if(NOT checkout_result STREQUAL "0")
     file(REMOVE_RECURSE "${catch_temporary}")
@@ -66,7 +66,7 @@ if(
   NOT
   "${actual_revision}"
   STREQUAL
-  "${CXX_TEMPLATE_CATCH2_REVISION}"
+  "${GETMEDIA_CATCH2_REVISION}"
   OR
   NOT
   status_result
@@ -92,8 +92,8 @@ if((MSVC OR CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC")
     PROPERTIES MSVC_RUNTIME_LIBRARY MultiThreadedDLL)
 endif()
 list(APPEND CMAKE_MODULE_PATH "${catch_source}/extras")
-function(cxx_template_configure_catch target)
-  cxx_template_configure_target(${target})
+function(getmedia_configure_catch target)
+  getmedia_configure_target(${target})
   target_link_libraries(
     ${target}
     PRIVATE ${default_library} Catch2::Catch2WithMain)
@@ -105,19 +105,19 @@ function(cxx_template_configure_catch target)
     target_compile_options(${target} PRIVATE -Wno-c2y-extensions)
   endif()
 endfunction()
-if(CXX_TEMPLATE_BUILD_TESTS)
+if(GETMEDIA_BUILD_TESTS)
   include(Catch)
-  add_executable(cxx-template-catch tests/unit/prime_tests.cpp)
-  cxx_template_configure_catch(cxx-template-catch)
-  catch_discover_tests(cxx-template-catch)
+  add_executable(libgetmedia-catch tests/unit/prime_tests.cpp)
+  getmedia_configure_catch(libgetmedia-catch)
+  catch_discover_tests(libgetmedia-catch)
 endif()
-if(CXX_TEMPLATE_BUILD_BENCHMARKS)
-  add_executable(cxx-template-bench benchmarks/prime.cpp)
-  cxx_template_configure_catch(cxx-template-bench)
+if(GETMEDIA_BUILD_BENCHMARKS)
+  add_executable(libgetmedia-bench benchmarks/prime.cpp)
+  getmedia_configure_catch(libgetmedia-bench)
   add_custom_target(
     benchmark
-    COMMAND "$<TARGET_FILE:cxx-template-bench>" "[benchmark]"
-    DEPENDS cxx-template-bench
+    COMMAND "$<TARGET_FILE:libgetmedia-bench>" "[benchmark]"
+    DEPENDS libgetmedia-bench
     USES_TERMINAL
     VERBATIM)
 endif()

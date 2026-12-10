@@ -15,7 +15,7 @@ for tool in ("cmake", "ctest", "llvm-profdata", "llvm-cov"):
     if not shutil.which(tool):
         raise SystemExit(f"coverage requires {tool} on PATH")
 
-configure = ["cmake", "--preset", "coverage", "-DCXX_TEMPLATE_BUILD_TESTS=ON"]
+configure = ["cmake", "--preset", "coverage", "-DGETMEDIA_BUILD_TESTS=ON"]
 if os.environ.get("RAPLACE_EXECUTABLE"):
     configure.append("-DRAPLACE_EXECUTABLE=" + os.environ["RAPLACE_EXECUTABLE"])
 subprocess.run(configure, cwd=root, check=True)
@@ -26,7 +26,7 @@ subprocess.run(
         "--preset",
         "coverage",
         "--parallel",
-        os.environ.get("CXX_TEMPLATE_JOBS", "2"),
+        os.environ.get("GETMEDIA_JOBS", "2"),
     ],
     cwd=root,
     check=True,
@@ -45,7 +45,7 @@ with tempfile.TemporaryDirectory(prefix="coverage-raw-", dir=build) as directory
             "coverage",
             "--output-on-failure",
             "--parallel",
-            os.environ.get("CXX_TEMPLATE_JOBS", "2"),
+            os.environ.get("GETMEDIA_JOBS", "2"),
         ],
         cwd=root,
         env=env,
@@ -71,8 +71,8 @@ with tempfile.TemporaryDirectory(prefix="coverage-raw-", dir=build) as directory
     )["value"]
     suffix = ".exe" if os.name == "nt" else ""
     objects = [
-        build / f"cxx-template-test{suffix}",
-        build / f"cxx-template-catch{suffix}",
+        build / f"libgetmedia-test{suffix}",
+        build / f"libgetmedia-catch{suffix}",
         build / f"{identity['cli_name']}{suffix}",
     ]
     objects = [path for path in objects if path.is_file()]

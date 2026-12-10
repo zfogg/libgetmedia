@@ -1,15 +1,15 @@
 use std::env;
 use std::path::Path;
 
-const LIB_NAME: &str = "cxx-template";
+const LIB_NAME: &str = "getmedia";
 
 fn main() {
-    println!("cargo:rerun-if-env-changed=CXX_TEMPLATE_LIB_DIR");
-    println!("cargo:rerun-if-env-changed=CXX_TEMPLATE_LINK");
-    let dir = env::var("CXX_TEMPLATE_LIB_DIR")
-        .expect("Set CXX_TEMPLATE_LIB_DIR to the installed native library directory");
+    println!("cargo:rerun-if-env-changed=GETMEDIA_LIB_DIR");
+    println!("cargo:rerun-if-env-changed=GETMEDIA_LINK");
+    let dir = env::var("GETMEDIA_LIB_DIR")
+        .expect("Set GETMEDIA_LIB_DIR to the installed native library directory");
     println!("cargo:rustc-link-search=native={dir}");
-    let linkage = env::var("CXX_TEMPLATE_LINK").unwrap_or_else(|_| "static".into());
+    let linkage = env::var("GETMEDIA_LINK").unwrap_or_else(|_| "static".into());
     let candidates = if linkage == "static" {
         vec![
             format!("{LIB_NAME}-static.lib"),
@@ -40,6 +40,6 @@ fn main() {
             println!("cargo:rustc-link-lib=static={name}");
         }
         "shared" => println!("cargo:rustc-link-lib=dylib={LIB_NAME}"),
-        _ => panic!("CXX_TEMPLATE_LINK must be static or shared"),
+        _ => panic!("GETMEDIA_LINK must be static or shared"),
     }
 }

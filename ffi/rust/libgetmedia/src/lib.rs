@@ -1,5 +1,5 @@
 //! Safe ownership and iteration over the native prime sieve.
-use cxx_template_sys as sys;
+use libgetmedia_sys as sys;
 use std::{error::Error, ffi::CStr, fmt, ptr::NonNull};
 
 /// Status returned by the native library.
@@ -17,7 +17,7 @@ impl Error for NativeError {}
 /// process a bounded stream without collecting it:
 ///
 /// ```no_run
-/// # use cxx_template::{NativeError, Primes};
+/// # use getmedia::{NativeError, Primes};
 /// # fn main() -> Result<(), NativeError> {
 /// Primes::new()?.take(10).try_for_each(|prime| {
 ///     println!("{}", prime?);
@@ -32,7 +32,7 @@ impl Primes {
     /// Allocate a new native iterator.
     pub fn new() -> Result<Self, NativeError> {
         let mut raw = std::ptr::null_mut();
-        let status = unsafe { sys::cxx_template_iterator_create(&mut raw) };
+        let status = unsafe { sys::getmedia_iterator_create(&mut raw) };
         if status != sys::OK {
             return Err(NativeError(status));
         }
@@ -44,7 +44,7 @@ impl Iterator for Primes {
     type Item = Result<u64, NativeError>;
     fn next(&mut self) -> Option<Self::Item> {
         let mut value = 0;
-        let status = unsafe { sys::cxx_template_iterator_next(self.0.as_ptr(), &mut value) };
+        let status = unsafe { sys::getmedia_iterator_next(self.0.as_ptr(), &mut value) };
         if status == sys::EXHAUSTED {
             None
         } else if status == sys::OK {
@@ -57,14 +57,14 @@ impl Iterator for Primes {
 
 impl Drop for Primes {
     fn drop(&mut self) {
-        unsafe { sys::cxx_template_iterator_destroy(self.0.as_ptr()) }
+        unsafe { sys::getmedia_iterator_destroy(self.0.as_ptr()) }
     }
 }
 
 /// Return the one-based nth prime.
 pub fn nth(n: u64) -> Result<u64, NativeError> {
     let mut value = 0;
-    let status = unsafe { sys::cxx_template_nth(n, &mut value) };
+    let status = unsafe { sys::getmedia_nth(n, &mut value) };
     if status == sys::OK {
         Ok(value)
     } else {
@@ -74,7 +74,7 @@ pub fn nth(n: u64) -> Result<u64, NativeError> {
 
 /// Return the native library version.
 pub fn version() -> &'static CStr {
-    unsafe { CStr::from_ptr(sys::cxx_template_version()) }
+    unsafe { CStr::from_ptr(sys::getmedia_version()) }
 }
 
 #[cfg(test)]

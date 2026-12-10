@@ -22,8 +22,8 @@ parser.add_argument("--linkage", choices=("static", "shared"), required=True)
 args = parser.parse_args()
 
 env = os.environ.copy()
-env["CXX_TEMPLATE_LIB_DIR"] = args.library_dir
-env["CXX_TEMPLATE_LINK"] = args.linkage
+env["GETMEDIA_LIB_DIR"] = args.library_dir
+env["GETMEDIA_LINK"] = args.linkage
 env["PKG_CONFIG_PATH"] = (
     args.pkg_config_dir + os.pathsep + env.get("PKG_CONFIG_PATH", "")
 )
@@ -33,7 +33,7 @@ env["CARGO_TARGET_DIR"] = str(Path(args.build_cache) / "rust-bindings")
 env["GOCACHE"] = str(Path(args.build_cache) / "go")
 env["GOMODCACHE"] = str(Path(args.source_cache) / "go-modules")
 if args.language == "python":
-    env["CXX_TEMPLATE_LIBRARY"] = args.native_library
+    env["GETMEDIA_LIBRARY"] = args.native_library
     env["UV_CACHE_DIR"] = str(Path(args.source_cache) / "uv")
     env["UV_PROJECT_ENVIRONMENT"] = str(Path(args.build_cache) / "python-bindings")
     command = ["uv", "run", "--locked", "pytest"]
@@ -47,8 +47,8 @@ else:
     # A content fingerprint in the cgo flags invalidates only affected builds.
     digest = hashlib.sha256()
     inputs = [
-        root / "include/cxx-template/lib.h",
-        Path(args.generated_dir) / "cxx-template/export.h",
+        root / "include/libgetmedia/lib.h",
+        Path(args.generated_dir) / "libgetmedia/export.h",
     ]
     inputs.extend(
         path
@@ -61,7 +61,7 @@ else:
         digest.update(path.read_bytes())
     env["CGO_CFLAGS"] = (
         env.get("CGO_CFLAGS", "")
-        + " -DCXX_TEMPLATE_BINDING_HASH=0x"
+        + " -DGETMEDIA_BINDING_HASH=0x"
         + digest.hexdigest()[:16]
     )
     command = ["go", "test", "-count=1", "./..."]

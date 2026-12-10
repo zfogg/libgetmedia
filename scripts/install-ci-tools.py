@@ -12,7 +12,7 @@ import venv
 root = Path(__file__).resolve().parent.parent
 system = platform.system()
 cache_root = root / ".cmake-cache"
-distro = os.environ.get("CXX_TEMPLATE_DOCKER_DISTRO")
+distro = os.environ.get("GETMEDIA_DOCKER_DISTRO")
 if distro or Path("/.dockerenv").is_file():
     if not distro:
         release = Path("/etc/os-release")
@@ -56,7 +56,7 @@ else:
 target = (
     {"Windows": "Windows", "Darwin": "macOS", "Linux": "Linux"}[system] + "-" + arch
 )
-build_type = os.environ.get("CXX_TEMPLATE_SETUP_BUILD_TYPE", "Release")
+build_type = os.environ.get("GETMEDIA_SETUP_BUILD_TYPE", "Release")
 if build_type not in {"Debug", "Release", "RelWithDebInfo", "MinSizeRel"}:
     raise SystemExit(f"unsupported build type: {build_type}")
 base = cache_root / build_type

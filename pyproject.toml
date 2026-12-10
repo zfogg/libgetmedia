@@ -1,7 +1,7 @@
 [project]
-name = "cxx-template-docs"
-version = "0.5.0"
-description = "Documentation tooling for cxx-template"
+name = "libgetmedia-docs"
+version = "0.1.0"
+description = "Documentation tooling for libgetmedia"
 requires-python = ">=3.11"
 dependencies = []
 

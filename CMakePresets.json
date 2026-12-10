@@ -20,16 +20,16 @@
     {
       "name": "asan-ubsan",
       "inherits": "debug",
-      "cacheVariables": { "CXX_TEMPLATE_ENABLE_ASAN": true, "CXX_TEMPLATE_ENABLE_UBSAN": true }
+      "cacheVariables": { "GETMEDIA_ENABLE_ASAN": true, "GETMEDIA_ENABLE_UBSAN": true }
     },
-    { "name": "tsan", "inherits": "debug", "cacheVariables": { "CXX_TEMPLATE_ENABLE_TSAN": true } },
-    { "name": "coverage", "inherits": "debug", "cacheVariables": { "CXX_TEMPLATE_ENABLE_COVERAGE": true } },
-    { "name": "static", "inherits": "debug", "cacheVariables": { "CXX_TEMPLATE_BUILD_SHARED": false } },
-    { "name": "shared", "inherits": "debug", "cacheVariables": { "CXX_TEMPLATE_BUILD_STATIC": false } },
+    { "name": "tsan", "inherits": "debug", "cacheVariables": { "GETMEDIA_ENABLE_TSAN": true } },
+    { "name": "coverage", "inherits": "debug", "cacheVariables": { "GETMEDIA_ENABLE_COVERAGE": true } },
+    { "name": "static", "inherits": "debug", "cacheVariables": { "GETMEDIA_BUILD_SHARED": false } },
+    { "name": "shared", "inherits": "debug", "cacheVariables": { "GETMEDIA_BUILD_STATIC": false } },
     {
       "name": "minimal",
       "inherits": "static",
-      "cacheVariables": { "CXX_TEMPLATE_BUILD_CLI": false, "CXX_TEMPLATE_BUILD_TESTS": false }
+      "cacheVariables": { "GETMEDIA_BUILD_CLI": false, "GETMEDIA_BUILD_TESTS": false }
     }
   ],
   "buildPresets": [
