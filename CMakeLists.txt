@@ -118,6 +118,7 @@ function(getmedia_library target kind exported)
         src/media/hls/live.c
         src/media/dash/manifest.c
         src/media/extract.c
+        src/media/checkpoint.c
         src/media/download.c)
     target_link_libraries(
       ${target}

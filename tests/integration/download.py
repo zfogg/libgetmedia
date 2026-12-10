@@ -7,10 +7,45 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
+
+checkpoint_lock = threading.Lock()
+checkpoint_requests = {}
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path.startswith("/checkpoint"):
+            payload = b"x" * 150000
+            value = self.headers.get("Range", "")
+            assert value.startswith("bytes=")
+            start, end = (int(v) for v in value[6:].split("-"))
+            etag = '"checkpoint1"'
+            if self.headers.get("If-Range"):
+                with checkpoint_lock:
+                    checkpoint_requests[self.path] = (
+                        checkpoint_requests.get(self.path, 0) + 1
+                    )
+                    if (
+                        self.path == "/checkpoint-changing"
+                        and checkpoint_requests[self.path] > 1
+                    ):
+                        etag = '"checkpoint2"'
+            body = payload[start : end + 1]
+            self.send_response(206)
+            self.send_header("ETag", etag)
+            self.send_header("Content-Range", f"bytes {start}-{end}/{len(payload)}")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            try:
+                for i in range(0, len(body), 8192):
+                    self.wfile.write(body[i : i + 8192])
+                    self.wfile.flush()
+                    if len(body) > 1:
+                        time.sleep(0.002)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            return
         if self.path.startswith("/probe-"):
             assert self.headers.get("Range") == "bytes=0-0"
             self.send_response(200 if self.path == "/probe-ignore" else 206)

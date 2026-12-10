@@ -125,7 +125,19 @@ impl Client {
         options: &DownloadOptions,
         progress: Option<&mut dyn FnMut(u64) -> bool>,
     ) -> Result<(), StreamError> {
-        self.download_impl(url, path, options, progress, None)
+        self.download_impl(url, path, options, progress, None, false)
+    }
+
+    /// Download a direct URL with an automatically maintained checkpoint.
+    /// Serialize calls for the same output and do not modify the sidecar files.
+    pub fn download_checkpoint_file(
+        &self,
+        url: &str,
+        path: &Path,
+        options: &DownloadOptions,
+        progress: Option<&mut dyn FnMut(u64) -> bool>,
+    ) -> Result<(), StreamError> {
+        self.download_impl(url, path, options, progress, None, true)
     }
 
     /// Resume from an unchanged partial file associated with `strong_etag` and
@@ -147,6 +159,7 @@ impl Client {
             options,
             progress,
             Some((partial, total_bytes, strong_etag.as_ref())),
+            false,
         )
     }
 
@@ -157,6 +170,7 @@ impl Client {
         options: &DownloadOptions,
         progress: Option<&mut dyn FnMut(u64) -> bool>,
         resume: Option<(&Path, u64, &[u8])>,
+        managed: bool,
     ) -> Result<(), StreamError> {
         let url = CString::new(url).map_err(|_| StreamError(2))?;
         let path =
@@ -208,6 +222,12 @@ impl Client {
                     path.as_ptr(),
                     *total,
                     etag.as_ptr(),
+                    &raw,
+                ),
+                None if managed => sys::getmedia_download_checkpoint_file(
+                    self.0.as_ptr(),
+                    url.as_ptr(),
+                    path.as_ptr(),
                     &raw,
                 ),
                 None => {

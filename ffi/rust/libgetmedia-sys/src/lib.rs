@@ -66,6 +66,12 @@ extern "C" {
         path: *const c_char,
         options: *const DownloadOptions,
     ) -> c_int;
+    pub fn getmedia_download_checkpoint_file(
+        context: *mut ContextHandle,
+        url: *const c_char,
+        path: *const c_char,
+        options: *const DownloadOptions,
+    ) -> c_int;
     pub fn getmedia_download_resume_file(
         context: *mut ContextHandle,
         url: *const c_char,

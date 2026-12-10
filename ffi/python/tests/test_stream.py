@@ -10,6 +10,20 @@ from getmedia import Client, FormatTransport, StreamError, _load_library
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path == "/checkpoint":
+            body = b"complete"
+            start, end = (int(v) for v in self.headers["Range"][6:].split("-"))
+            data = body[start : end + 1]
+            self.send_response(206)
+            self.send_header("Content-Range", f"bytes {start}-{end}/{len(body)}")
+            self.send_header("ETag", '"v1"')
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            try:
+                self.wfile.write(data)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            return
         if self.path == "/probe":
             assert self.headers.get("Range") == "bytes=0-0"
             self.send_response(206)
@@ -99,6 +113,20 @@ def server():
         finally:
             http.shutdown()
             thread.join()
+
+
+def test_managed_checkpoint_survives_cancellation(server, tmp_path):
+    path = tmp_path / "media"
+    path.write_bytes(b"old")
+    with Client(allow_private_network=True) as client:
+        with pytest.raises(StreamError):
+            client.download_checkpoint_file(
+                server + "/checkpoint", path, progress=lambda _: False
+            )
+        assert path.read_bytes() == b"old"
+        client.download_checkpoint_file(server + "/checkpoint", path)
+    assert path.read_bytes() == b"complete"
+    assert [p.name for p in tmp_path.iterdir()] == ["media"]
 
 
 def test_resume_checks_etag_and_preserves_partial(server, tmp_path):

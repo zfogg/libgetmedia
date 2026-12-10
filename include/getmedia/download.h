@@ -83,6 +83,16 @@ GETMEDIA_EXPORT getmedia_stream_status getmedia_download_resume_file(
     const char *output_path, uint64_t total_bytes, const char *strong_etag,
     const getmedia_download_options *options);
 
+/* Automatically checkpoint a direct download at output_path.getmedia-part
+ * and output_path.getmedia-meta. Retains validated partial bytes on failure or
+ * cancellation and resumes them on the next call for the same URL. The caller
+ * must serialize operations on a given output and must not modify checkpoint
+ * files. Existing unrelated or malformed checkpoint files are never replaced.
+ * A successful download atomically replaces output_path. */
+GETMEDIA_EXPORT getmedia_stream_status getmedia_download_checkpoint_file(
+    getmedia_context *context, const char *url, const char *output_path,
+    const getmedia_download_options *options);
+
 #ifdef __cplusplus
 }
 #endif

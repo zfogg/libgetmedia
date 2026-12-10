@@ -14,6 +14,7 @@ typedef struct progress {
   uint64_t last;
   unsigned calls;
   int cancel;
+  uint64_t cancel_after;
 } progress;
 typedef struct sink_buffer {
   char data[128];
@@ -39,7 +40,7 @@ static int report(uint64_t written, void *user) {
     return 0;
   p->last = written;
   ++p->calls;
-  return !p->cancel;
+  return !p->cancel && (!p->cancel_after || written < p->cancel_after);
 }
 static int put(const char *path, const char *text) {
   FILE *f = fopen(path, "wb");
@@ -56,6 +57,14 @@ static int equals(const char *path, const char *text) {
   char buffer[128];
   size_t n = fread(buffer, 1, sizeof(buffer), f);
   int ok = !ferror(f) && n == strlen(text) && !memcmp(buffer, text, n);
+  fclose(f);
+  return ok;
+}
+static int file_size(const char *path, long expected) {
+  FILE *f = fopen(path, "rb");
+  if (!f)
+    return 0;
+  int ok = !fseek(f, 0, SEEK_END) && ftell(f) == expected;
   fclose(f);
   return ok;
 }
@@ -167,6 +176,53 @@ int main(int argc, char **argv) {
   CHECK(getmedia_download_file(context, url, argv[2], &options) ==
         GETMEDIA_STREAM_OK);
   CHECK(equals(argv[2], "first-second-third"));
+  CHECK(snprintf(url, sizeof(url), "%scheckpoint", argv[1]) < (int)sizeof(url));
+  options.transport = GETMEDIA_FORMAT_DIRECT;
+  options.representation_id = NULL;
+  p = (progress){.cancel = 1};
+  CHECK(getmedia_download_checkpoint_file(context, url, argv[2], &options) ==
+        GETMEDIA_STREAM_CANCELLED);
+  CHECK(p.last > 0 && p.last < 150000 && equals(argv[2], "first-second-third"));
+  p = (progress){0};
+  CHECK(getmedia_download_checkpoint_file(context, url, argv[2], &options) ==
+        GETMEDIA_STREAM_OK);
+  CHECK(file_size(argv[2], 150000) && p.last == 150000);
+  CHECK(put(argv[2], "keep"));
+  CHECK(snprintf(url, sizeof(url), "%scheckpoint-full", argv[1]) <
+        (int)sizeof(url));
+  p = (progress){.cancel_after = 150000};
+  CHECK(getmedia_download_checkpoint_file(context, url, argv[2], &options) ==
+        GETMEDIA_STREAM_CANCELLED);
+  CHECK(equals(argv[2], "keep"));
+  p = (progress){0};
+  CHECK(getmedia_download_checkpoint_file(context, url, argv[2], &options) ==
+        GETMEDIA_STREAM_OK);
+  CHECK(file_size(argv[2], 150000));
+  char part[2048], meta[2048];
+  CHECK(snprintf(part, sizeof(part), "%s.getmedia-part", argv[2]) <
+        (int)sizeof(part));
+  CHECK(snprintf(meta, sizeof(meta), "%s.getmedia-meta", argv[2]) <
+        (int)sizeof(meta));
+  CHECK(put(argv[2], "keep"));
+  CHECK(snprintf(url, sizeof(url), "%scheckpoint-changing", argv[1]) <
+        (int)sizeof(url));
+  p = (progress){.cancel = 1};
+  CHECK(getmedia_download_checkpoint_file(context, url, argv[2], &options) ==
+        GETMEDIA_STREAM_CANCELLED);
+  long checkpoint_size = (long)p.last;
+  CHECK(checkpoint_size > 0);
+  p = (progress){0};
+  CHECK(getmedia_download_checkpoint_file(context, url, argv[2], &options) ==
+        GETMEDIA_STREAM_NETWORK_ERROR);
+  CHECK(equals(argv[2], "keep") && file_size(part, checkpoint_size));
+  CHECK(remove(part) == 0 && remove(meta) == 0);
+  CHECK(put(part, "unrelated"));
+  CHECK(snprintf(url, sizeof(url), "%scheckpoint", argv[1]) < (int)sizeof(url));
+  CHECK(getmedia_download_checkpoint_file(context, url, argv[2], &options) ==
+        GETMEDIA_STREAM_IO_ERROR);
+  CHECK(equals(part, "unrelated") && equals(argv[2], "keep"));
+  CHECK(remove(part) == 0);
+  options.transport = GETMEDIA_FORMAT_HLS;
   CHECK(snprintf(url, sizeof(url), "%scmaf.m3u8", argv[1]) < (int)sizeof(url));
   p = (progress){0};
   CHECK(getmedia_download_file(context, url, argv[2], &options) ==

@@ -172,6 +172,10 @@ def _stream_library() -> ctypes.CDLL:
             ctypes.POINTER(_DownloadOptions),
         ]
         lib.getmedia_download_file.restype = ctypes.c_int
+        lib.getmedia_download_checkpoint_file.argtypes = (
+            lib.getmedia_download_file.argtypes
+        )
+        lib.getmedia_download_checkpoint_file.restype = ctypes.c_int
         lib.getmedia_download_resume_file.argtypes = [
             handle,
             ctypes.c_char_p,
@@ -431,6 +435,7 @@ class Client:
         max_segment_bytes: int = 8 * 1024 * 1024,
         progress: Callable[[int], bool] | None = None,
         _resume: tuple[str, int, bytes] | None = None,
+        _checkpoint: bool = False,
     ) -> None:
         """Download atomically. progress returns False to cancel.
 
@@ -489,7 +494,14 @@ class Client:
         with self._lock:
             if not self._handle:
                 raise ValueError("client is closed")
-            if _resume is None:
+            if _checkpoint:
+                status = self._library.getmedia_download_checkpoint_file(
+                    self._handle,
+                    url.encode("utf-8"),
+                    output_path.encode("utf-8"),
+                    ctypes.byref(options),
+                )
+            elif _resume is None:
                 status = self._library.getmedia_download_file(
                     self._handle,
                     url.encode("utf-8"),
@@ -510,6 +522,22 @@ class Client:
         if raised:
             raise raised[0]
         _check(status)
+
+    def download_checkpoint_file(
+        self,
+        url: str,
+        path: str | os.PathLike[str],
+        *,
+        timeout_ms: int = 0,
+        progress: Callable[[int], bool] | None = None,
+    ) -> None:
+        """Download with a managed checkpoint for a resumable direct URL.
+
+        Serialize calls for the same output and leave its sidecars unchanged.
+        """
+        self._download(
+            url, path, timeout_ms=timeout_ms, progress=progress, _checkpoint=True
+        )
 
     def resume_file(
         self,
