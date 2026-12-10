@@ -1,4 +1,25 @@
 cmake_minimum_required(VERSION 4.5)
+# Prefer Clang for a new build tree, while leaving toolchain files, CC/CXX and
+# explicit -DCMAKE_*_COMPILER choices in control.
+if(NOT DEFINED CMAKE_TOOLCHAIN_FILE AND NOT DEFINED ENV{CMAKE_TOOLCHAIN_FILE})
+  foreach(_lang C CXX)
+    if(_lang STREQUAL "C")
+      set(_env_compiler CC)
+      set(_preferred_compiler clang)
+    else()
+      set(_env_compiler CXX)
+      set(_preferred_compiler clang++)
+    endif()
+    if(NOT DEFINED CMAKE_${_lang}_COMPILER
+       AND "$ENV{${_env_compiler}}" STREQUAL "")
+      find_program(_getmedia_${_lang}_compiler NAMES ${_preferred_compiler})
+      if(_getmedia_${_lang}_compiler)
+        set(CMAKE_${_lang}_COMPILER "${_getmedia_${_lang}_compiler}"
+            CACHE FILEPATH "${_lang} compiler")
+      endif()
+    endif()
+  endforeach()
+endif()
 if(NOT DEFINED CMAKE_EXPORT_COMPILE_COMMANDS
    OR CMAKE_EXPORT_COMPILE_COMMANDS STREQUAL "")
   set(CMAKE_EXPORT_COMPILE_COMMANDS ON
@@ -16,6 +37,14 @@ include(GenerateExportHeader)
 include(deps/cmake-utils/DependencyCache.cmake)
 include(deps/cmake-utils/CacheLauncher.cmake)
 include(deps/cmake-utils/CxxApi.cmake)
+# Select mold before configuring cache integration so the shared helper does
+# not silently replace the requested linker with LLD for ThinLTO.
+if(NOT DEFINED CMAKE_LINKER_TYPE AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  find_program(GETMEDIA_MOLD_EXECUTABLE NAMES mold)
+  if(GETMEDIA_MOLD_EXECUTABLE)
+    set(CMAKE_LINKER_TYPE MOLD)
+  endif()
+endif()
 cmake_utils_configure_cache_launcher()
 
 option(GETMEDIA_BUILD_SHARED "Build shared library" ON)
@@ -28,8 +57,7 @@ option(GETMEDIA_BUILD_DOCS "Expose documentation targets" OFF)
 set(GETMEDIA_CLI_LINKAGE "auto"
     CACHE STRING "CLI linkage: auto, static, or shared")
 set_property(CACHE GETMEDIA_CLI_LINKAGE PROPERTY STRINGS auto static shared)
-option(GETMEDIA_WARNINGS_AS_ERRORS "Treat first-party warnings as errors"
-       OFF)
+option(GETMEDIA_WARNINGS_AS_ERRORS "Treat first-party warnings as errors" OFF)
 set(GETMEDIA_LIBRARY_NAME "getmedia"
     CACHE STRING "Native library artifact name")
 set(GETMEDIA_CLI_NAME "getmedia" CACHE STRING "CLI executable name")
@@ -38,8 +66,7 @@ include(cmake/RecastHost.cmake)
 if(NOT GETMEDIA_BUILD_SHARED AND NOT GETMEDIA_BUILD_STATIC)
   message(
     FATAL_ERROR
-      "Enable at least one of GETMEDIA_BUILD_SHARED and GETMEDIA_BUILD_STATIC"
-  )
+      "Enable at least one of GETMEDIA_BUILD_SHARED and GETMEDIA_BUILD_STATIC")
 endif()
 
 include(cmake/RaplaceHost.cmake)
