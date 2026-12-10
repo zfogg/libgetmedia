@@ -21,6 +21,14 @@ GETMEDIA_EXPORT getmedia_stream_status getmedia_remux_file(
     const char *input, const char *output, const char *container,
     getmedia_remux_progress_fn progress, void *userdata);
 
+/* Stream-copy local video and audio inputs into one container. The same local
+ * input restrictions, atomic output and cancellation rules as remux apply.
+ * Packets are merged in timestamp order with at most one packet buffered per
+ * input; inputs without usable timestamps are unsupported. */
+GETMEDIA_EXPORT getmedia_stream_status getmedia_merge_files(
+    const char *video_input, const char *audio_input, const char *output,
+    const char *container, getmedia_remux_progress_fn progress, void *userdata);
+
 #ifdef __cplusplus
 }
 #endif

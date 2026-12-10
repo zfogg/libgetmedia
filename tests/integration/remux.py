@@ -13,6 +13,8 @@ with tempfile.TemporaryDirectory(prefix="getmedia-remux-") as directory:
     source = root / "input.mp4"
     output = root / "output.mp4"
     blocked = root / "playlist.m3u8"
+    video = root / "video.mp4"
+    audio = root / "audio.m4a"
     blocked.write_text("#EXTM3U\n#EXTINF:1,\nfile:///etc/passwd\n#EXT-X-ENDLIST\n")
     subprocess.run(
         [
@@ -41,8 +43,29 @@ with tempfile.TemporaryDirectory(prefix="getmedia-remux-") as directory:
         check=True,
         timeout=20,
     )
+    for stream, target in (("0:v:0", video), ("0:a:0", audio)):
+        subprocess.run(
+            [
+                sys.argv[2],
+                "-nostdin",
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-i",
+                str(source),
+                "-map",
+                stream,
+                "-c",
+                "copy",
+                str(target),
+            ],
+            check=True,
+            timeout=20,
+        )
     subprocess.run(
-        [sys.argv[1], str(source), str(output), str(blocked)], check=True, timeout=20
+        [sys.argv[1], str(source), str(output), str(blocked), str(video), str(audio)],
+        check=True,
+        timeout=20,
     )
 
     def codecs(path):
@@ -85,7 +108,9 @@ with tempfile.TemporaryDirectory(prefix="getmedia-remux-") as directory:
         timeout=20,
     )
     assert sorted(path.name for path in root.iterdir()) == [
+        "audio.m4a",
         "input.mp4",
         "output.mp4",
         "playlist.m3u8",
+        "video.mp4",
     ]
