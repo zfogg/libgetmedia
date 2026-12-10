@@ -39,13 +39,17 @@ fn main() {
             };
             println!("cargo:rustc-link-lib=static={name}");
             if env::var_os("CARGO_FEATURE_EXPERIMENTAL_HTTP").is_some() {
+                let mut packages = vec!["--static", "--libs", "libcurl", "libuv", "libxml-2.0"];
+                if env::var_os("CARGO_FEATURE_FFMPEG").is_some() {
+                    packages.extend(["libavformat", "libavcodec", "libavutil"]);
+                }
                 let output = std::process::Command::new("pkg-config")
-                    .args(["--static", "--libs", "libcurl", "libuv", "libxml-2.0"])
+                    .args(packages)
                     .output()
                     .expect("pkg-config is required for experimental static linking");
                 assert!(
                     output.status.success(),
-                    "pkg-config could not resolve libcurl, libuv and libxml2"
+                    "pkg-config could not resolve the native static dependencies"
                 );
                 let flags =
                     String::from_utf8(output.stdout).expect("pkg-config output is not UTF-8");
