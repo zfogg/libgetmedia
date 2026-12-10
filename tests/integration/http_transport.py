@@ -11,6 +11,9 @@ import time
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path == "/missing":
+            self.send_error(404)
+            return
         if self.path == "/slow":
             time.sleep(0.3)
         body = (bytes(range(251)) * 9000) if self.path == "/large" else b"hello media"

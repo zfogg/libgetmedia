@@ -255,6 +255,7 @@ int gm_http_get(gm_http *http, const char *url, long timeout_ms,
   if (curl_easy_setopt(request->easy, CURLOPT_URL, url) ||
       curl_easy_setopt(request->easy, CURLOPT_PROTOCOLS_STR, "http,https") ||
       curl_easy_setopt(request->easy, CURLOPT_FOLLOWLOCATION, 0L) ||
+      curl_easy_setopt(request->easy, CURLOPT_FAILONERROR, 1L) ||
       curl_easy_setopt(request->easy, CURLOPT_PROXY, "") ||
       curl_easy_setopt(request->easy, CURLOPT_OPENSOCKETFUNCTION,
                        open_socket) ||

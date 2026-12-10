@@ -97,7 +97,8 @@ function(getmedia_library target kind exported)
   if(GETMEDIA_EXPERIMENTAL_HTTP)
     target_sources(
       ${target}
-      PRIVATE src/network/http/curl_uv.c src/runtime/runtime.c)
+      PRIVATE
+        src/network/http/curl_uv.c src/runtime/runtime.c src/media/stream.c)
     target_link_libraries(
       ${target}
       PRIVATE PkgConfig::GETMEDIA_CURL PkgConfig::GETMEDIA_UV)
@@ -143,6 +144,19 @@ if(GETMEDIA_BUILD_SHARED)
     liblibgetmedia
     BASE_NAME GETMEDIA
     EXPORT_FILE_NAME "${PROJECT_BINARY_DIR}/generated/libgetmedia/export.h")
+  set(getmedia_extra_exports)
+  if(GETMEDIA_EXPERIMENTAL_HTTP)
+    list(
+      APPEND
+      getmedia_extra_exports
+      getmedia_context_options_init
+      getmedia_context_create
+      getmedia_context_close
+      getmedia_stream_open_url
+      getmedia_stream_read
+      getmedia_stream_retain
+      getmedia_stream_close)
+  endif()
   cmake_utils_assert_exports(
     check-exports
     TARGET
@@ -158,6 +172,7 @@ if(GETMEDIA_BUILD_SHARED)
     getmedia_first
     getmedia_for_each_prime
     getmedia_version
+    ${getmedia_extra_exports}
     FORBIDDEN
     integer_sqrt
     fill_segment)
@@ -270,6 +285,19 @@ if(GETMEDIA_BUILD_TESTS)
         "${PROJECT_SOURCE_DIR}/tests/integration/http_transport.py"
         "$<TARGET_FILE:getmedia-runtime-test>")
     set_tests_properties(managed-runtime PROPERTIES TIMEOUT 30)
+    add_executable(
+      getmedia-public-stream-test tests/integration/public_stream.c)
+    getmedia_configure_target(getmedia-public-stream-test)
+    target_link_libraries(
+      getmedia-public-stream-test
+      PRIVATE ${default_library})
+    add_test(
+      NAME public-stream
+      COMMAND
+        "${Python3_EXECUTABLE}"
+        "${PROJECT_SOURCE_DIR}/tests/integration/http_transport.py"
+        "$<TARGET_FILE:getmedia-public-stream-test>")
+    set_tests_properties(public-stream PROPERTIES TIMEOUT 30)
   endif()
   add_executable(libgetmedia-test tests/unit/test.c)
   getmedia_configure_target(libgetmedia-test)
@@ -313,7 +341,14 @@ if(GETMEDIA_BUILD_DOCS)
   include(docs/targets.cmake)
 endif()
 
-install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+install(
+  DIRECTORY include/
+  DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+  PATTERN "getmedia" EXCLUDE)
+if(GETMEDIA_EXPERIMENTAL_HTTP)
+  install(DIRECTORY include/getmedia DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+  set(GETMEDIA_PC_PRIVATE_REQUIRES "Requires.private: libcurl >= 7.85.0, libuv")
+endif()
 install(
   FILES LICENSE NOTICE
   DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/libgetmedia")

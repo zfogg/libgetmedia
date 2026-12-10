@@ -1,0 +1,65 @@
+#ifndef GETMEDIA_EXPERIMENTAL_STREAM_H
+#define GETMEDIA_EXPERIMENTAL_STREAM_H
+
+#include <libgetmedia/export.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* Experimental direct-URL API. This surface is subject to change while V2 is
+ * developed; it is installed only when GETMEDIA_EXPERIMENTAL_HTTP is enabled.
+ */
+typedef struct getmedia_context getmedia_context;
+typedef struct getmedia_stream getmedia_stream;
+
+typedef enum getmedia_stream_status {
+  GETMEDIA_STREAM_OK = 0,
+  GETMEDIA_STREAM_EOF = 1,
+  GETMEDIA_STREAM_INVALID_ARGUMENT = 2,
+  GETMEDIA_STREAM_CANCELLED = 3,
+  GETMEDIA_STREAM_TIMEOUT = 4,
+  GETMEDIA_STREAM_NETWORK_ERROR = 5,
+  GETMEDIA_STREAM_INTERNAL_ERROR = 6
+} getmedia_stream_status;
+
+typedef struct getmedia_context_options {
+  uint32_t struct_size;
+  /* Zero by default. Set to 1 only for trusted local/private destinations. */
+  uint32_t allow_private_network;
+} getmedia_context_options;
+
+GETMEDIA_EXPORT void
+getmedia_context_options_init(getmedia_context_options *options);
+/* options must be initialized; unknown trailing bytes are ignored. On failure
+ * *out is NULL. Closing is synchronous and cannot be called on the loop thread.
+ */
+GETMEDIA_EXPORT getmedia_stream_status getmedia_context_create(
+    const getmedia_context_options *options, getmedia_context **out);
+/* Cancels and drains active work. Existing stream handles remain valid and
+ * report cancellation after any already-buffered bytes. NULL is accepted.
+ * Callers must serialize context close with new operations. */
+GETMEDIA_EXPORT void getmedia_context_close(getmedia_context *context);
+/* Copies the UTF-8 HTTP(S) URL. capacity is the bounded prefetch budget in
+ * bytes, at least 16384. timeout_ms=0 means no timeout. HTTP redirects are
+ * currently unsupported. On failure *out is NULL. */
+GETMEDIA_EXPORT getmedia_stream_status getmedia_stream_open_url(
+    getmedia_context *context, const char *url, uint32_t timeout_ms,
+    size_t capacity, getmedia_stream **out);
+/* Blocking partial read. Returns OK with a positive count, EOF with count 0,
+ * or an error with count 0. One reader at a time; hold a reference in each
+ * thread using the stream. No seeking is currently supported. */
+GETMEDIA_EXPORT getmedia_stream_status getmedia_stream_read(
+    getmedia_stream *stream, void *buffer, size_t capacity, size_t *read_count);
+GETMEDIA_EXPORT void getmedia_stream_retain(getmedia_stream *stream);
+/* Cancels outstanding work, wakes blocked readers and releases one reference.
+ * NULL is accepted. Synchronize use of a particular reference with its close.
+ */
+GETMEDIA_EXPORT void getmedia_stream_close(getmedia_stream *stream);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

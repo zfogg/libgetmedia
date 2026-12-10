@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 4.5)
+project(getmedia_stream_consumer C)
+find_package(libgetmedia CONFIG REQUIRED)
+if(NOT DEFINED GETMEDIA_CONSUMER_TARGET)
+  set(GETMEDIA_CONSUMER_TARGET libgetmedia::shared)
+endif()
+add_executable(stream-consumer ../integration/public_stream.c)
+target_link_libraries(stream-consumer PRIVATE ${GETMEDIA_CONSUMER_TARGET})

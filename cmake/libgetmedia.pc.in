@@ -6,5 +6,6 @@ includedir=${prefix}/@CMAKE_INSTALL_INCLUDEDIR@
 Name: libgetmedia
 Description: Native C prime sieve template
 Version: @PROJECT_VERSION@
+@GETMEDIA_PC_PRIVATE_REQUIRES@
 Libs: -L${libdir} -l@GETMEDIA_PC_LIBRARY@
 Cflags: -I${includedir} @GETMEDIA_PC_CFLAGS@
