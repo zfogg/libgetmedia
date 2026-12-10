@@ -20,7 +20,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(b"not media")
             return
-        if self.path == "/hls/list.m3u8":
+        if self.path == "/hls/manifest.mpd":
+            body = (
+                b"<MPD xmlns='urn:mpeg:dash:schema:mpd:2011'>"
+                b"<Period><AdaptationSet><Representation id='video'>"
+                b"<SegmentList><Initialization sourceURL='first'/>"
+                b"<SegmentURL media='second'/><SegmentURL media='third'/>"
+                b"</SegmentList></Representation></AdaptationSet></Period></MPD>"
+            )
+        elif self.path == "/hls/list.m3u8":
             body = (
                 b"#EXTM3U\n#EXT-X-TARGETDURATION:2\n"
                 b"#EXTINF:1,\nfirst\n#EXTINF:1,\nsecond\n"

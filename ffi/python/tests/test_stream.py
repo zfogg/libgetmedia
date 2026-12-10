@@ -10,7 +10,14 @@ from getmedia import Client, StreamError, _load_library
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path == "/playlist":
+        if self.path == "/manifest.mpd":
+            body = (
+                b"<MPD xmlns='urn:mpeg:dash:schema:mpd:2011'><Period>"
+                b"<AdaptationSet><Representation id='video'><SegmentList>"
+                b"<Initialization sourceURL='one'/><SegmentURL media='two'/>"
+                b"</SegmentList></Representation></AdaptationSet></Period></MPD>"
+            )
+        elif self.path == "/playlist":
             body = b"#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:1,\none\n#EXTINF:1,\ntwo\n#EXT-X-ENDLIST\n"
         elif self.path == "/one":
             body = b"first-"
@@ -66,6 +73,13 @@ def test_stream_lifecycle_and_network_policy(server):
                 stream.read()
             assert error.value.status == 5
         with client.open_hls_stream(server + "/playlist", parallelism=2) as stream:
+            chunks = []
+            while chunk := stream.read(3):
+                chunks.append(chunk)
+            assert b"".join(chunks) == b"first-second"
+        with client.open_dash_stream(
+            server + "/manifest.mpd", representation_id="video"
+        ) as stream:
             chunks = []
             while chunk := stream.read(3):
                 chunks.append(chunk)

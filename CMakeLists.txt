@@ -164,7 +164,12 @@ if(GETMEDIA_BUILD_SHARED)
       getmedia_hls_stream_read
       getmedia_hls_stream_retain
       getmedia_hls_stream_release
-      getmedia_hls_stream_close)
+      getmedia_hls_stream_close
+      getmedia_dash_stream_open_url
+      getmedia_dash_stream_read
+      getmedia_dash_stream_retain
+      getmedia_dash_stream_release
+      getmedia_dash_stream_close)
   endif()
   cmake_utils_assert_exports(
     check-exports

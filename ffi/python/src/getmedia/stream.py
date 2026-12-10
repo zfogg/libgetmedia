@@ -62,6 +62,16 @@ def _stream_library() -> ctypes.CDLL:
             ctypes.POINTER(handle),
         ]
         lib.getmedia_hls_stream_open_url.restype = ctypes.c_int
+        lib.getmedia_dash_stream_open_url.argtypes = [
+            handle,
+            ctypes.c_char_p,
+            ctypes.c_char_p,
+            ctypes.c_uint32,
+            ctypes.c_uint32,
+            ctypes.c_size_t,
+            ctypes.POINTER(handle),
+        ]
+        lib.getmedia_dash_stream_open_url.restype = ctypes.c_int
         lib.getmedia_hls_stream_read.argtypes = lib.getmedia_stream_read.argtypes
         lib.getmedia_hls_stream_read.restype = ctypes.c_int
         for prefix in ("getmedia_stream", "getmedia_hls_stream"):
@@ -152,6 +162,55 @@ class Client:
                 self._library.getmedia_hls_stream_open_url(
                     self._handle,
                     url.encode("utf-8"),
+                    timeout_ms,
+                    parallelism,
+                    max_segment_bytes,
+                    ctypes.byref(output),
+                )
+            )
+        return Stream(self._library, output, hls=True)
+
+    def open_dash_stream(
+        self,
+        url: str,
+        *,
+        representation_id: str | None = None,
+        timeout_ms: int = 0,
+        parallelism: int = 4,
+        max_segment_bytes: int = 8 * 1024 * 1024,
+    ) -> Stream:
+        """Fetch a static SegmentList MPD and open one representation.
+
+        Playlist fetching blocks. The first representation is selected when
+        representation_id is None; no audio/video muxing is performed.
+        """
+        if not isinstance(url, str) or not url or "\0" in url:
+            raise ValueError("url must be a nonempty string without NUL")
+        if representation_id is not None and (
+            not isinstance(representation_id, str) or "\0" in representation_id
+        ):
+            raise ValueError("representation_id must be a string without NUL")
+        if not isinstance(timeout_ms, int) or not 0 <= timeout_ms <= 0xFFFFFFFF:
+            raise ValueError("timeout_ms must be a nonnegative 32-bit integer")
+        if not isinstance(parallelism, int) or not 1 <= parallelism <= 32:
+            raise ValueError("parallelism must be between 1 and 32")
+        if (
+            not isinstance(max_segment_bytes, int)
+            or not 1 <= max_segment_bytes <= 0xFFFFFFFF
+        ):
+            raise ValueError("max_segment_bytes must be between 1 and 4294967295")
+        output = ctypes.c_void_p()
+        representation = (
+            representation_id.encode("utf-8") if representation_id is not None else None
+        )
+        with self._lock:
+            if not self._handle:
+                raise ValueError("client is closed")
+            _check(
+                self._library.getmedia_dash_stream_open_url(
+                    self._handle,
+                    url.encode("utf-8"),
+                    representation,
                     timeout_ms,
                     parallelism,
                     max_segment_bytes,

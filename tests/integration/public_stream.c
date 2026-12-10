@@ -59,6 +59,23 @@ int main(int argc, char **argv) {
   CHECK(getmedia_hls_stream_open_url(context, playlist, 5000, 2, 1024, &hls) ==
             GETMEDIA_STREAM_UNSUPPORTED &&
         !hls);
+  CHECK(snprintf(playlist, sizeof(playlist), "%shls/manifest.mpd", argv[1]) <
+        (int)sizeof(playlist));
+  getmedia_dash_stream *dash = NULL;
+  CHECK(getmedia_dash_stream_open_url(context, playlist, "video", 5000, 2, 1024,
+                                      &dash) == GETMEDIA_STREAM_OK);
+  total = 0;
+  while ((status = getmedia_dash_stream_read(dash, bytes + total,
+                                             sizeof(bytes) - total, &count)) ==
+         GETMEDIA_STREAM_OK)
+    total += count;
+  CHECK(status == GETMEDIA_STREAM_EOF && total == 18 &&
+        !memcmp(bytes, "first-second-third", total));
+  getmedia_dash_stream_close(dash);
+  CHECK(getmedia_dash_stream_open_url(context, playlist, "missing", 5000, 2,
+                                      1024, &dash) ==
+            GETMEDIA_STREAM_INVALID_ARGUMENT &&
+        !dash);
   char missing[1024];
   CHECK(snprintf(missing, sizeof(missing), "%smissing", argv[1]) <
         (int)sizeof(missing));

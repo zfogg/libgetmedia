@@ -15,6 +15,7 @@ extern "C" {
 typedef struct getmedia_context getmedia_context;
 typedef struct getmedia_stream getmedia_stream;
 typedef struct getmedia_hls_stream getmedia_hls_stream;
+typedef struct getmedia_hls_stream getmedia_dash_stream;
 
 typedef enum getmedia_stream_status {
   GETMEDIA_STREAM_OK = 0,
@@ -82,6 +83,22 @@ GETMEDIA_EXPORT void getmedia_hls_stream_retain(getmedia_hls_stream *stream);
 GETMEDIA_EXPORT void getmedia_hls_stream_release(getmedia_hls_stream *stream);
 /* Cancel and release one reference; blocked readers wake with CANCELLED. */
 GETMEDIA_EXPORT void getmedia_hls_stream_close(getmedia_hls_stream *stream);
+
+/* Opens one representation from a static DASH MPD with explicit SegmentList
+ * URLs. representation_id=NULL selects the first representation. This is one
+ * track, not a mux of separate audio and video. Template addressing, ranges,
+ * encryption, dynamic MPDs and multiple periods are currently unsupported.
+ * The same manifest and bounded segment limits as HLS apply. */
+GETMEDIA_EXPORT getmedia_stream_status getmedia_dash_stream_open_url(
+    getmedia_context *context, const char *url, const char *representation_id,
+    uint32_t timeout_ms, uint32_t parallelism, size_t max_segment_bytes,
+    getmedia_dash_stream **out);
+GETMEDIA_EXPORT getmedia_stream_status
+getmedia_dash_stream_read(getmedia_dash_stream *stream, void *buffer,
+                          size_t capacity, size_t *read_count);
+GETMEDIA_EXPORT void getmedia_dash_stream_retain(getmedia_dash_stream *stream);
+GETMEDIA_EXPORT void getmedia_dash_stream_release(getmedia_dash_stream *stream);
+GETMEDIA_EXPORT void getmedia_dash_stream_close(getmedia_dash_stream *stream);
 
 #ifdef __cplusplus
 }
