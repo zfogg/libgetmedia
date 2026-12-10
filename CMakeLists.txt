@@ -54,6 +54,12 @@ option(GETMEDIA_BUILD_TESTS "Build tests" ON)
 option(GETMEDIA_BUILD_BENCHMARKS "Build optional benchmarks" OFF)
 option(GETMEDIA_BUILD_EXAMPLES "Build examples" OFF)
 option(GETMEDIA_BUILD_DOCS "Expose documentation targets" OFF)
+option(GETMEDIA_EXPERIMENTAL_HTTP "Build the internal curl/libuv transport" OFF)
+if(GETMEDIA_EXPERIMENTAL_HTTP)
+  find_package(PkgConfig REQUIRED)
+  pkg_check_modules(GETMEDIA_CURL REQUIRED IMPORTED_TARGET libcurl>=7.85.0)
+  pkg_check_modules(GETMEDIA_UV REQUIRED IMPORTED_TARGET libuv)
+endif()
 set(GETMEDIA_CLI_LINKAGE "auto"
     CACHE STRING "CLI linkage: auto, static, or shared")
 set_property(CACHE GETMEDIA_CLI_LINKAGE PROPERTY STRINGS auto static shared)
@@ -88,6 +94,15 @@ raplace_add_target(
 function(getmedia_library target kind exported)
   add_library(
     ${target} ${kind} src/lib.c src/version.c src/media/hls/playlist.c)
+  if(GETMEDIA_EXPERIMENTAL_HTTP)
+    target_sources(${target} PRIVATE src/network/http/curl_uv.c)
+    target_link_libraries(
+      ${target}
+      PRIVATE PkgConfig::GETMEDIA_CURL PkgConfig::GETMEDIA_UV)
+    if(UNIX)
+      target_compile_definitions(${target} PRIVATE _GNU_SOURCE)
+    endif()
+  endif()
   target_include_directories(
     ${target}
     PRIVATE "${PROJECT_SOURCE_DIR}/deps/recast/include")
@@ -220,6 +235,24 @@ if(GETMEDIA_BUILD_TESTS)
                  src/media/hls/playlist.c)
   getmedia_configure_target(getmedia-hls-test)
   add_test(NAME hls-playlist COMMAND getmedia-hls-test)
+  if(GETMEDIA_EXPERIMENTAL_HTTP)
+    add_executable(getmedia-http-test tests/integration/http_transport.c
+                   src/network/http/curl_uv.c)
+    getmedia_configure_target(getmedia-http-test)
+    target_link_libraries(
+      getmedia-http-test
+      PRIVATE PkgConfig::GETMEDIA_CURL PkgConfig::GETMEDIA_UV)
+    if(UNIX)
+      target_compile_definitions(getmedia-http-test PRIVATE _GNU_SOURCE)
+    endif()
+    add_test(
+      NAME http-transport
+      COMMAND
+        "${Python3_EXECUTABLE}"
+        "${PROJECT_SOURCE_DIR}/tests/integration/http_transport.py"
+        "$<TARGET_FILE:getmedia-http-test>")
+    set_tests_properties(http-transport PROPERTIES TIMEOUT 30)
+  endif()
   add_executable(libgetmedia-test tests/unit/test.c)
   getmedia_configure_target(libgetmedia-test)
   target_link_libraries(libgetmedia-test PRIVATE ${default_library})
