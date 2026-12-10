@@ -48,7 +48,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     self.wfile.flush()
                     if len(body) > 1:
                         time.sleep(0.002)
-            except (BrokenPipeError, ConnectionResetError):
+            except ConnectionError:
                 pass
             return
         if self.path.startswith("/probe-"):
@@ -66,7 +66,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             try:
                 self.wfile.write(b"d")
-            except (BrokenPipeError, ConnectionResetError):
+            except ConnectionError:
                 pass
             return
         if self.path.startswith("/resume-"):
@@ -82,7 +82,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             try:
                 self.wfile.write(body)
-            except (BrokenPipeError, ConnectionResetError):
+            except ConnectionError:
                 pass
             return
         if self.path == "/blob":
@@ -96,7 +96,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
-            except (BrokenPipeError, ConnectionResetError):
+            except ConnectionError:
                 pass
             return
         contents = {
@@ -119,7 +119,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
-        except (BrokenPipeError, ConnectionResetError):
+        except ConnectionError:
             pass
 
     def log_message(self, *_args):
