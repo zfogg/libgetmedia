@@ -100,7 +100,7 @@ function(getmedia_library target kind exported)
       ${target}
       PRIVATE
         src/network/http/curl_uv.c src/runtime/runtime.c src/media/stream.c
-        src/media/hls/download.c src/media/dash/manifest.c)
+        src/media/hls/download.c src/media/dash/manifest.c src/media/extract.c)
     target_link_libraries(
       ${target}
       PRIVATE
@@ -169,7 +169,15 @@ if(GETMEDIA_BUILD_SHARED)
       getmedia_dash_stream_read
       getmedia_dash_stream_retain
       getmedia_dash_stream_release
-      getmedia_dash_stream_close)
+      getmedia_dash_stream_close
+      getmedia_extract_url
+      getmedia_media_source_url
+      getmedia_media_title
+      getmedia_media_description
+      getmedia_media_format_count
+      getmedia_media_format_url
+      getmedia_media_format_transport
+      getmedia_media_release)
   endif()
   cmake_utils_assert_exports(
     check-exports

@@ -5,12 +5,19 @@ import time
 
 import pytest
 
-from getmedia import Client, StreamError, _load_library
+from getmedia import Client, FormatTransport, StreamError, _load_library
 
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path == "/master":
+        if self.path == "/page":
+            body = (
+                b"<!doctype html><html><head><title>Fallback</title>"
+                b"<meta property='og:title' content='Sample &amp; more'>"
+                b"<meta property='og:video' content='/playlist'>"
+                b"</head><body><video src='/movie.mp4'></video></body></html>"
+            )
+        elif self.path == "/master":
             body = (
                 b"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nmissing\n"
                 b"#EXT-X-STREAM-INF:BANDWIDTH=10\nplaylist\n"
@@ -68,6 +75,17 @@ def test_stream_lifecycle_and_network_policy(server):
                 stream.read()
             assert error.value.status == 5
     with Client(allow_private_network=True) as client:
+        media = client.extract(server + "/page")
+        assert media.title == "Sample & more" and media.description is None
+        assert [f.url for f in media.formats] == [
+            server + "/playlist",
+            server + "/movie.mp4",
+        ]
+        assert all(f.transport == FormatTransport.DIRECT for f in media.formats)
+        direct = client.extract(server + "/video.m3u8?token=x")
+        assert (
+            direct.title is None and direct.formats[0].transport == FormatTransport.HLS
+        )
         with client.open_stream(server, buffer_size=16384) as stream:
             chunks = []
             while chunk := stream.read(777):
@@ -102,6 +120,7 @@ def test_stream_lifecycle_and_network_policy(server):
         stream.close()
     with pytest.raises(ValueError, match="closed"):
         client.open_stream(server)
+    assert media.title == "Sample & more"
 
 
 def test_async_iteration_and_cancel(server):

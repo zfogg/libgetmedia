@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import ctypes
+from dataclasses import dataclass
+from enum import IntEnum
 import threading
 from typing import Self
 
@@ -16,6 +18,28 @@ class StreamError(NativeError):
     def __init__(self, status: int) -> None:
         self.status = status
         super().__init__(f"Native stream failed (status {status})")
+
+
+class FormatTransport(IntEnum):
+    DIRECT = 0
+    HLS = 1
+    DASH = 2
+
+
+@dataclass(frozen=True)
+class Format:
+    url: str
+    transport: int
+
+
+@dataclass(frozen=True)
+class Media:
+    """Detached metadata snapshot; unavailable text fields are None."""
+
+    source_url: str
+    title: str | None
+    description: str | None
+    formats: tuple[Format, ...]
 
 
 class _Options(ctypes.Structure):
@@ -72,6 +96,29 @@ def _stream_library() -> ctypes.CDLL:
             ctypes.POINTER(handle),
         ]
         lib.getmedia_dash_stream_open_url.restype = ctypes.c_int
+        lib.getmedia_extract_url.argtypes = [
+            handle,
+            ctypes.c_char_p,
+            ctypes.c_uint32,
+            ctypes.POINTER(handle),
+        ]
+        lib.getmedia_extract_url.restype = ctypes.c_int
+        for name in (
+            "getmedia_media_source_url",
+            "getmedia_media_title",
+            "getmedia_media_description",
+        ):
+            function = getattr(lib, name)
+            function.argtypes = [handle]
+            function.restype = ctypes.c_char_p
+        lib.getmedia_media_format_count.argtypes = [handle]
+        lib.getmedia_media_format_count.restype = ctypes.c_size_t
+        lib.getmedia_media_format_url.argtypes = [handle, ctypes.c_size_t]
+        lib.getmedia_media_format_url.restype = ctypes.c_char_p
+        lib.getmedia_media_format_transport.argtypes = [handle, ctypes.c_size_t]
+        lib.getmedia_media_format_transport.restype = ctypes.c_int
+        lib.getmedia_media_release.argtypes = [handle]
+        lib.getmedia_media_release.restype = None
         lib.getmedia_hls_stream_read.argtypes = lib.getmedia_stream_read.argtypes
         lib.getmedia_hls_stream_read.restype = ctypes.c_int
         for prefix in ("getmedia_stream", "getmedia_hls_stream"):
@@ -129,6 +176,51 @@ class Client:
                 )
             )
         return Stream(self._library, output)
+
+    def extract(self, url: str, *, timeout_ms: int = 0) -> Media:
+        """Extract a direct URL or basic HTML metadata; this call blocks."""
+        if not isinstance(url, str) or not url or "\0" in url:
+            raise ValueError("url must be a nonempty string without NUL")
+        if not isinstance(timeout_ms, int) or not 0 <= timeout_ms <= 0xFFFFFFFF:
+            raise ValueError("timeout_ms must be a nonnegative 32-bit integer")
+        handle = ctypes.c_void_p()
+        with self._lock:
+            if not self._handle:
+                raise ValueError("client is closed")
+            _check(
+                self._library.getmedia_extract_url(
+                    self._handle, url.encode("utf-8"), timeout_ms, ctypes.byref(handle)
+                )
+            )
+        try:
+
+            def optional(value: bytes | None) -> str | None:
+                return value.decode("utf-8") if value is not None else None
+
+            source = optional(self._library.getmedia_media_source_url(handle))
+            if source is None:
+                raise NativeError("native media snapshot has no source URL")
+            formats = []
+            for index in range(self._library.getmedia_media_format_count(handle)):
+                format_url = optional(
+                    self._library.getmedia_media_format_url(handle, index)
+                )
+                if format_url is None:
+                    raise NativeError("native media snapshot has an invalid format URL")
+                formats.append(
+                    Format(
+                        format_url,
+                        self._library.getmedia_media_format_transport(handle, index),
+                    )
+                )
+            return Media(
+                source,
+                optional(self._library.getmedia_media_title(handle)),
+                optional(self._library.getmedia_media_description(handle)),
+                tuple(formats),
+            )
+        finally:
+            self._library.getmedia_media_release(handle)
 
     def open_hls_stream(
         self,

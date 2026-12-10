@@ -20,7 +20,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(b"not media")
             return
-        if self.path == "/hls/master.m3u8":
+        if self.path == "/page":
+            body = (
+                b"<!doctype html><html><head><title>Fallback</title>"
+                b"<meta property='og:title' content='Sample &amp; more'>"
+                b"<meta name='description' content='A description'>"
+                b"<meta property='og:video' content='/hls/list.m3u8'>"
+                b"</head><body><video src='/movie.mp4'><source src='/movie.mp4'>"
+                b"<source src='file:///etc/passwd'></video></body></html>"
+            )
+        elif self.path == "/nomedia":
+            body = b"<html><title>No media</title></html>"
+        elif self.path == "/hls/master.m3u8":
             body = (
                 b"#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=100\nlow.m3u8\n"
                 b'#EXT-X-STREAM-INF:BANDWIDTH=900,AUDIO="external"\nother.m3u8\n'

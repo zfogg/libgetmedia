@@ -1,4 +1,5 @@
 #include "../runtime/runtime.h"
+#include "context.h"
 #include "dash/manifest.h"
 #include "hls/download.h"
 #include <getmedia/stream.h>
@@ -6,10 +7,6 @@
 #include <stdatomic.h>
 #include <stddef.h>
 #include <stdlib.h>
-
-struct getmedia_context {
-  gm_runtime *runtime;
-};
 
 struct getmedia_hls_stream {
   atomic_uint refs;
@@ -110,9 +107,9 @@ void getmedia_stream_close(getmedia_stream *stream) {
 
 enum { MAX_PLAYLIST_BYTES = 1024 * 1024, MAX_SEGMENTS = 10000 };
 
-static getmedia_stream_status
-fetch_manifest(getmedia_context *context, const char *url, uint32_t timeout_ms,
-               unsigned char **output, size_t *size) {
+getmedia_stream_status gm_fetch_bounded(getmedia_context *context,
+                                        const char *url, uint32_t timeout_ms,
+                                        unsigned char **output, size_t *size) {
   unsigned char *data = malloc(MAX_PLAYLIST_BYTES + 1);
   if (!data)
     return GETMEDIA_STREAM_INTERNAL_ERROR;
@@ -160,7 +157,7 @@ segmented_stream_open(getmedia_context *context, const char *url,
   unsigned char *data = NULL;
   size_t length = 0;
   getmedia_stream_status fetched =
-      fetch_manifest(context, url, timeout_ms, &data, &length);
+      gm_fetch_bounded(context, url, timeout_ms, &data, &length);
   if (fetched != GETMEDIA_STREAM_OK)
     return fetched;
   char *variant_url = NULL;
@@ -191,7 +188,7 @@ segmented_stream_open(getmedia_context *context, const char *url,
       free(data);
       data = NULL;
       base_url = variant_url;
-      fetched = fetch_manifest(context, base_url, timeout_ms, &data, &length);
+      fetched = gm_fetch_bounded(context, base_url, timeout_ms, &data, &length);
       if (fetched != GETMEDIA_STREAM_OK) {
         curl_free(variant_url);
         return fetched;

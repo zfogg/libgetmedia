@@ -114,4 +114,4 @@ class Primes(Iterator[int]):
         self.close()
 
 
-from .stream import Client, Stream, StreamError  # noqa: E402
+from .stream import Client, Format, FormatTransport, Media, Stream, StreamError  # noqa: E402

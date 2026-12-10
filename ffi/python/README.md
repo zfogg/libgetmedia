@@ -2,7 +2,11 @@
 
 The experimental `Client` and `Stream` support direct HTTP(S) URLs when the
 native library is built with `GETMEDIA_EXPERIMENTAL_HTTP=ON`. The API remains
-under development and does not yet extract website media.
+under development and supports generic HTML discovery, not website-specific extraction.
+
+`client.extract(url)` returns a detached immutable `Media` snapshot for direct
+media URLs and basic HTML Open Graph or video/audio source tags. Extraction is
+blocking and bounded to a 1 MiB HTML response; unavailable fields are `None`.
 
 ```python
 from getmedia import Client

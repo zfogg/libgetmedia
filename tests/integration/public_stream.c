@@ -1,3 +1,4 @@
+#include <getmedia/media.h>
 #include <getmedia/stream.h>
 #include <stdio.h>
 #include <string.h>
@@ -16,6 +17,13 @@ int main(int argc, char **argv) {
   getmedia_context_options_init(&options);
   getmedia_context *context = NULL;
   CHECK(getmedia_context_create(&options, &context) == GETMEDIA_STREAM_OK);
+  char blocked_page[1024];
+  CHECK(snprintf(blocked_page, sizeof(blocked_page), "%spage", argv[1]) <
+        (int)sizeof(blocked_page));
+  getmedia_media *blocked_media = NULL;
+  CHECK(getmedia_extract_url(context, blocked_page, 5000, &blocked_media) ==
+            GETMEDIA_STREAM_NETWORK_ERROR &&
+        !blocked_media);
   getmedia_stream *stream = NULL;
   CHECK(getmedia_stream_open_url(context, argv[1], 5000, 16384, &stream) ==
         GETMEDIA_STREAM_OK);
@@ -29,6 +37,32 @@ int main(int argc, char **argv) {
 
   options.allow_private_network = 1;
   CHECK(getmedia_context_create(&options, &context) == GETMEDIA_STREAM_OK);
+  char page[1024];
+  CHECK(snprintf(page, sizeof(page), "%spage", argv[1]) < (int)sizeof(page));
+  getmedia_media *media = NULL;
+  CHECK(getmedia_extract_url(context, page, 5000, &media) ==
+        GETMEDIA_STREAM_OK);
+  CHECK(!strcmp(getmedia_media_title(media), "Sample & more"));
+  CHECK(!strcmp(getmedia_media_description(media), "A description"));
+  CHECK(getmedia_media_format_count(media) == 2);
+  CHECK(getmedia_media_format_transport(media, 0) == GETMEDIA_FORMAT_HLS);
+  CHECK(getmedia_media_format_transport(media, 1) == GETMEDIA_FORMAT_DIRECT);
+  CHECK(strstr(getmedia_media_format_url(media, 0), "/hls/list.m3u8") != NULL);
+  CHECK(getmedia_media_format_url(media, 2) == NULL &&
+        getmedia_media_format_transport(media, 2) == -1);
+  CHECK(snprintf(page, sizeof(page), "%snomedia", argv[1]) < (int)sizeof(page));
+  getmedia_media *missing_media = NULL;
+  CHECK(getmedia_extract_url(context, page, 5000, &missing_media) ==
+            GETMEDIA_STREAM_UNSUPPORTED &&
+        !missing_media);
+  CHECK(snprintf(page, sizeof(page), "%smovie.MP4?token=abc", argv[1]) <
+        (int)sizeof(page));
+  getmedia_media *direct = NULL;
+  CHECK(getmedia_extract_url(context, page, 5000, &direct) ==
+        GETMEDIA_STREAM_OK);
+  CHECK(getmedia_media_title(direct) == NULL &&
+        getmedia_media_format_count(direct) == 1);
+  getmedia_media_release(direct);
   CHECK(getmedia_stream_open_url(context, argv[1], 5000, 16384, &stream) ==
         GETMEDIA_STREAM_OK);
   size_t total = 0;
@@ -116,6 +150,8 @@ int main(int argc, char **argv) {
   CHECK(getmedia_stream_open_url(context, slow, 5000, 16384, &stream) ==
         GETMEDIA_STREAM_OK);
   getmedia_context_close(context);
+  CHECK(!strcmp(getmedia_media_title(media), "Sample & more"));
+  getmedia_media_release(media);
   CHECK(getmedia_stream_read(stream, bytes, sizeof(bytes), &count) ==
             GETMEDIA_STREAM_CANCELLED &&
         count == 0);
