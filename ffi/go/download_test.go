@@ -4,6 +4,7 @@ package libgetmedia
 
 import (
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -92,6 +93,21 @@ func TestDownloadFile(t *testing.T) {
 	checkpointResult, err := os.ReadFile(path)
 	if err != nil || string(checkpointResult) != "complete" {
 		t.Fatalf("checkpoint resume: %q %v", checkpointResult, err)
+	}
+	seekable, err := client.OpenSeekable(server.URL+"/checkpoint", 5000, 16384)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer seekable.Close()
+	first := make([]byte, 3)
+	if _, err := io.ReadFull(seekable, first); err != nil || string(first) != "com" {
+		t.Fatalf("seek read: %q %v", first, err)
+	}
+	if position, err := seekable.Seek(-3, io.SeekEnd); err != nil || position != 5 {
+		t.Fatalf("seek: %d %v", position, err)
+	}
+	if _, err := io.ReadFull(seekable, first); err != nil || string(first) != "ete" {
+		t.Fatalf("seek end: %q %v", first, err)
 	}
 	metadata, err := client.ProbeDownload(server.URL+"/probe", 5000)
 	if err != nil || metadata.TotalBytes != 8 || metadata.StrongETag != "\"\x80\"" {

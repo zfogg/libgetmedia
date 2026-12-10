@@ -245,6 +245,37 @@ impl Client {
         }
     }
 
+    /// Opens a range-capable direct resource for byte reads and seeks.
+    /// The server must provide a strong ETag and known length.
+    pub fn open_seekable_stream(
+        &self,
+        url: &str,
+        timeout_ms: u32,
+        capacity: usize,
+    ) -> Result<SeekableStream, StreamError> {
+        let url = CString::new(url).map_err(|_| StreamError(2))?;
+        let mut handle = std::ptr::null_mut();
+        let status = unsafe {
+            sys::getmedia_seekable_stream_open_url(
+                self.0.as_ptr(),
+                url.as_ptr(),
+                timeout_ms,
+                capacity,
+                &mut handle,
+            )
+        };
+        if status != 0 {
+            return Err(StreamError(status));
+        }
+        let handle = NonNull::new(handle).ok_or(StreamError(6))?;
+        let size = unsafe { sys::getmedia_seekable_stream_size(handle.as_ptr()) };
+        Ok(SeekableStream {
+            handle,
+            size,
+            position: 0,
+        })
+    }
+
     /// Opens a direct HTTP(S) URL. The prefetch budget must be at least 16384
     /// bytes; a zero timeout means no native transfer timeout.
     pub fn open_stream(
@@ -349,6 +380,65 @@ enum StreamHandle {
     Direct(NonNull<sys::StreamHandle>),
     Segmented(NonNull<sys::SegmentedStreamHandle>),
 }
+/// A direct resource with validated byte-range seeking.
+pub struct SeekableStream {
+    handle: NonNull<sys::SeekableStreamHandle>,
+    size: u64,
+    position: u64,
+}
+unsafe impl Send for SeekableStream {}
+impl io::Read for SeekableStream {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        if buffer.is_empty() {
+            return Ok(0);
+        }
+        let mut count = 0;
+        let status = unsafe {
+            sys::getmedia_seekable_stream_read(
+                self.handle.as_ptr(),
+                buffer.as_mut_ptr().cast(),
+                buffer.len(),
+                &mut count,
+            )
+        };
+        match status {
+            0 => {
+                self.position += count as u64;
+                Ok(count)
+            }
+            1 => Ok(0),
+            other => Err(io::Error::other(StreamError(other))),
+        }
+    }
+}
+impl io::Seek for SeekableStream {
+    fn seek(&mut self, from: io::SeekFrom) -> io::Result<u64> {
+        let target = match from {
+            io::SeekFrom::Start(value) => i128::from(value),
+            io::SeekFrom::Current(value) => i128::from(self.position) + i128::from(value),
+            io::SeekFrom::End(value) => i128::from(self.size) + i128::from(value),
+        };
+        if target < 0 || target > i128::from(self.size) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "seek out of bounds",
+            ));
+        }
+        let target = target as u64;
+        let status = unsafe { sys::getmedia_seekable_stream_seek(self.handle.as_ptr(), target) };
+        if status != 0 {
+            return Err(io::Error::other(StreamError(status)));
+        }
+        self.position = target;
+        Ok(target)
+    }
+}
+impl Drop for SeekableStream {
+    fn drop(&mut self) {
+        unsafe { sys::getmedia_seekable_stream_close(self.handle.as_ptr()) }
+    }
+}
+
 pub struct Stream(StreamHandle);
 // Native task handles can move across threads; &mut self serializes reads.
 unsafe impl Send for Stream {}

@@ -120,6 +120,7 @@ from .stream import (
     Format,
     FormatTransport,
     Media,
+    SeekableStream,
     Stream,
     StreamError,
 )  # noqa: E402

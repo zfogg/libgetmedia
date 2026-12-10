@@ -222,6 +222,55 @@ int main(int argc, char **argv) {
         GETMEDIA_STREAM_IO_ERROR);
   CHECK(equals(part, "unrelated") && equals(argv[2], "keep"));
   CHECK(remove(part) == 0);
+  CHECK(snprintf(url, sizeof(url), "%scheckpoint-seek-stable", argv[1]) <
+        (int)sizeof(url));
+  getmedia_seekable_stream *seekable = NULL;
+  CHECK(getmedia_seekable_stream_open_url(context, url, 5000, 16384,
+                                          &seekable) == GETMEDIA_STREAM_OK);
+  CHECK(getmedia_seekable_stream_size(seekable) == 150000);
+  unsigned char seek_buffer[16];
+  size_t seek_count = 0;
+  CHECK(getmedia_seekable_stream_read(seekable, seek_buffer,
+                                      sizeof(seek_buffer),
+                                      &seek_count) == GETMEDIA_STREAM_OK);
+  CHECK(seek_count && seek_buffer[0] == 0);
+  CHECK(getmedia_seekable_stream_seek(seekable, 149999) == GETMEDIA_STREAM_OK);
+  CHECK(getmedia_seekable_stream_read(seekable, seek_buffer,
+                                      sizeof(seek_buffer),
+                                      &seek_count) == GETMEDIA_STREAM_OK);
+  CHECK(seek_count == 1 && seek_buffer[0] == 149999 % 251);
+  CHECK(getmedia_seekable_stream_read(seekable, seek_buffer,
+                                      sizeof(seek_buffer),
+                                      &seek_count) == GETMEDIA_STREAM_EOF);
+  CHECK(getmedia_seekable_stream_seek(seekable, 150001) ==
+        GETMEDIA_STREAM_INVALID_ARGUMENT);
+  CHECK(getmedia_seekable_stream_seek(seekable, 150000) == GETMEDIA_STREAM_OK);
+  CHECK(getmedia_seekable_stream_read(seekable, seek_buffer,
+                                      sizeof(seek_buffer),
+                                      &seek_count) == GETMEDIA_STREAM_EOF);
+  getmedia_seekable_stream_close(seekable);
+  CHECK(snprintf(url, sizeof(url), "%scheckpoint-seek-changing", argv[1]) <
+        (int)sizeof(url));
+  CHECK(getmedia_seekable_stream_open_url(context, url, 5000, 16384,
+                                          &seekable) == GETMEDIA_STREAM_OK);
+  CHECK(getmedia_seekable_stream_read(seekable, seek_buffer,
+                                      sizeof(seek_buffer),
+                                      &seek_count) == GETMEDIA_STREAM_OK);
+  CHECK(getmedia_seekable_stream_seek(seekable, 5) == GETMEDIA_STREAM_OK);
+  CHECK(getmedia_seekable_stream_read(seekable, seek_buffer,
+                                      sizeof(seek_buffer), &seek_count) ==
+        GETMEDIA_STREAM_NETWORK_ERROR);
+  getmedia_seekable_stream_close(seekable);
+  getmedia_context *closing_context = NULL;
+  CHECK(getmedia_context_create(&context_options, &closing_context) ==
+        GETMEDIA_STREAM_OK);
+  CHECK(snprintf(url, sizeof(url), "%scheckpoint", argv[1]) < (int)sizeof(url));
+  CHECK(getmedia_seekable_stream_open_url(closing_context, url, 5000, 16384,
+                                          &seekable) == GETMEDIA_STREAM_OK);
+  getmedia_context_close(closing_context);
+  CHECK(getmedia_seekable_stream_seek(seekable, 0) ==
+        GETMEDIA_STREAM_CANCELLED);
+  getmedia_seekable_stream_close(seekable);
   options.transport = GETMEDIA_FORMAT_HLS;
   CHECK(snprintf(url, sizeof(url), "%scmaf.m3u8", argv[1]) < (int)sizeof(url));
   p = (progress){0};

@@ -14,6 +14,7 @@ extern "C" {
  */
 typedef struct getmedia_context getmedia_context;
 typedef struct getmedia_stream getmedia_stream;
+typedef struct getmedia_seekable_stream getmedia_seekable_stream;
 typedef struct getmedia_hls_stream getmedia_hls_stream;
 typedef struct getmedia_hls_stream getmedia_dash_stream;
 
@@ -65,6 +66,27 @@ GETMEDIA_EXPORT void getmedia_stream_release(getmedia_stream *stream);
  * NULL is accepted. Synchronize use of a particular reference with its close.
  */
 GETMEDIA_EXPORT void getmedia_stream_close(getmedia_stream *stream);
+
+/* A direct HTTP resource with a strong validator and known length. Each seek
+ * starts a validated range request; a changed resource fails on read rather
+ * than silently returning bytes from a different version. Calls on a handle
+ * must be serialized, including close. Serialize context close with open.
+ * The context may be closed after open, even while a seek is in progress;
+ * seeks then fail with cancellation, while reads may drain buffered bytes
+ * before cancellation. Absolute byte offsets
+ * from zero through size (EOF) are accepted. */
+GETMEDIA_EXPORT getmedia_stream_status getmedia_seekable_stream_open_url(
+    getmedia_context *context, const char *url, uint32_t timeout_ms,
+    size_t capacity, getmedia_seekable_stream **out);
+GETMEDIA_EXPORT uint64_t
+getmedia_seekable_stream_size(const getmedia_seekable_stream *stream);
+GETMEDIA_EXPORT getmedia_stream_status getmedia_seekable_stream_seek(
+    getmedia_seekable_stream *stream, uint64_t offset);
+GETMEDIA_EXPORT getmedia_stream_status
+getmedia_seekable_stream_read(getmedia_seekable_stream *stream, void *buffer,
+                              size_t capacity, size_t *read_count);
+GETMEDIA_EXPORT void
+getmedia_seekable_stream_close(getmedia_seekable_stream *stream);
 
 /* Fetch and parse a media playlist synchronously (maximum 1 MiB and 10000
  * segments), then schedule bounded parallel segment downloads. Currently only

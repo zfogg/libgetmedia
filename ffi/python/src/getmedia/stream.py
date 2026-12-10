@@ -110,6 +110,22 @@ def _stream_library() -> ctypes.CDLL:
             ctypes.POINTER(ctypes.c_size_t),
         ]
         lib.getmedia_stream_read.restype = ctypes.c_int
+        lib.getmedia_seekable_stream_open_url.argtypes = [
+            handle,
+            ctypes.c_char_p,
+            ctypes.c_uint32,
+            ctypes.c_size_t,
+            ctypes.POINTER(handle),
+        ]
+        lib.getmedia_seekable_stream_open_url.restype = ctypes.c_int
+        lib.getmedia_seekable_stream_size.argtypes = [handle]
+        lib.getmedia_seekable_stream_size.restype = ctypes.c_uint64
+        lib.getmedia_seekable_stream_seek.argtypes = [handle, ctypes.c_uint64]
+        lib.getmedia_seekable_stream_seek.restype = ctypes.c_int
+        lib.getmedia_seekable_stream_read.argtypes = lib.getmedia_stream_read.argtypes
+        lib.getmedia_seekable_stream_read.restype = ctypes.c_int
+        lib.getmedia_seekable_stream_close.argtypes = [handle]
+        lib.getmedia_seekable_stream_close.restype = None
         lib.getmedia_hls_stream_open_url.argtypes = [
             handle,
             ctypes.c_char_p,
@@ -239,6 +255,31 @@ class Client:
                 ctypes.byref(options), ctypes.byref(self._handle)
             )
         )
+
+    def open_seekable_stream(
+        self, url: str, *, timeout_ms: int = 0, buffer_size: int = 65536
+    ) -> SeekableStream:
+        """Open a direct URL with a known length and strong ETag."""
+        if not isinstance(url, str) or not url or "\0" in url:
+            raise ValueError("url must be a nonempty string without NUL")
+        if not isinstance(timeout_ms, int) or not 0 <= timeout_ms <= 0xFFFFFFFF:
+            raise ValueError("timeout_ms must be a nonnegative 32-bit integer")
+        if not isinstance(buffer_size, int) or not 16384 <= buffer_size <= 0xFFFFFFFF:
+            raise ValueError("buffer_size must be between 16384 and 4294967295 bytes")
+        output = ctypes.c_void_p()
+        with self._lock:
+            if not self._handle:
+                raise ValueError("client is closed")
+            _check(
+                self._library.getmedia_seekable_stream_open_url(
+                    self._handle,
+                    url.encode("utf-8"),
+                    timeout_ms,
+                    buffer_size,
+                    ctypes.byref(output),
+                )
+            )
+        return SeekableStream(self._library, output)
 
     def open_stream(
         self, url: str, *, timeout_ms: int = 0, buffer_size: int = 65536
@@ -593,6 +634,75 @@ class Client:
 
     async def __aexit__(self, *_args: object) -> None:
         await asyncio.to_thread(self.close)
+
+
+class SeekableStream:
+    """Blocking range stream; calls are serialized with close."""
+
+    def __init__(self, library: ctypes.CDLL, handle: ctypes.c_void_p) -> None:
+        self._library, self._handle = library, handle
+        self._lock = threading.Lock()
+        self._size = library.getmedia_seekable_stream_size(handle)
+        self._position = 0
+
+    def read(self, size: int = 65536) -> bytes:
+        if not isinstance(size, int) or size < 0:
+            raise ValueError("size must be nonnegative")
+        with self._lock:
+            if not self._handle:
+                raise ValueError("stream is closed")
+            if size == 0:
+                return b""
+            buffer = ctypes.create_string_buffer(size)
+            count = ctypes.c_size_t()
+            status = self._library.getmedia_seekable_stream_read(
+                self._handle, buffer, size, ctypes.byref(count)
+            )
+            if status == 1:
+                return b""
+            _check(status)
+            self._position += count.value
+            return buffer.raw[: count.value]
+
+    def seek(self, offset: int, whence: int = os.SEEK_SET) -> int:
+        if not isinstance(offset, int) or whence not in (
+            os.SEEK_SET,
+            os.SEEK_CUR,
+            os.SEEK_END,
+        ):
+            raise ValueError("invalid seek")
+        with self._lock:
+            if not self._handle:
+                raise ValueError("stream is closed")
+            base = (0, self._position, self._size)[whence]
+            target = base + offset
+            if not 0 <= target <= self._size:
+                raise ValueError("seek out of bounds")
+            _check(self._library.getmedia_seekable_stream_seek(self._handle, target))
+            self._position = target
+            return target
+
+    def tell(self) -> int:
+        with self._lock:
+            if not self._handle:
+                raise ValueError("stream is closed")
+            return self._position
+
+    def close(self) -> None:
+        with self._lock:
+            handle, self._handle = self._handle, ctypes.c_void_p()
+            if handle:
+                self._library.getmedia_seekable_stream_close(handle)
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *_args: object) -> None:
+        self.close()
+
+    def __del__(self) -> None:
+        if hasattr(self, "_lock"):
+            self.close()
 
 
 class Stream:

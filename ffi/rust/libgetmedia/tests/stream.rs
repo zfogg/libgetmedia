@@ -2,7 +2,7 @@
 
 use libgetmedia::{Client, DownloadOptions, DownloadTransport};
 use std::{
-    io::{Read, Write},
+    io::{Read, Seek, SeekFrom, Write},
     net::TcpListener,
     sync::mpsc,
     thread,
@@ -115,6 +115,45 @@ fn resume_server(etag: &'static str) -> (String, thread::JoinHandle<()>) {
         let _ = write!(socket, "HTTP/1.1 206 Partial Content\r\nContent-Length: 5\r\nContent-Range: bytes 3-7/8\r\nETag: {etag}\r\nConnection: close\r\n\r\nplete");
     });
     (format!("http://{address}/"), worker)
+}
+
+#[test]
+fn seekable_stream_reads_validated_ranges() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let worker = thread::spawn(move || {
+        for _ in 0..3 {
+            let (mut socket, _) = listener.accept().unwrap();
+            let mut request = [0; 4096];
+            let count = socket.read(&mut request).unwrap();
+            let headers = String::from_utf8_lossy(&request[..count]).to_ascii_lowercase();
+            let (start, end) = if headers.contains("range: bytes=0-0") {
+                (0, 0)
+            } else if headers.contains("range: bytes=0-7") {
+                (0, 7)
+            } else if headers.contains("range: bytes=5-7") {
+                (5, 7)
+            } else {
+                panic!("unexpected range: {headers}")
+            };
+            let body = &b"complete"[start..=end];
+            let header = format!("HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nContent-Range: bytes {start}-{end}/8\r\nETag: \"v1\"\r\nConnection: close\r\n\r\n", body.len());
+            let _ = socket.write_all(header.as_bytes());
+            let _ = socket.write_all(body);
+        }
+    });
+    let client = Client::new(true).unwrap();
+    let mut stream = client
+        .open_seekable_stream(&format!("http://{address}/"), 5000, 16384)
+        .unwrap();
+    let mut bytes = [0; 3];
+    stream.read_exact(&mut bytes).unwrap();
+    assert_eq!(&bytes, b"com");
+    assert_eq!(stream.seek(SeekFrom::End(-3)).unwrap(), 5);
+    stream.read_exact(&mut bytes).unwrap();
+    assert_eq!(&bytes, b"ete");
+    assert!(stream.seek(SeekFrom::Start(9)).is_err());
+    worker.join().unwrap();
 }
 
 #[test]

@@ -125,6 +125,13 @@ def test_managed_checkpoint_survives_cancellation(server, tmp_path):
             )
         assert path.read_bytes() == b"old"
         client.download_checkpoint_file(server + "/checkpoint", path)
+        with client.open_seekable_stream(server + "/checkpoint") as stream:
+            assert stream.read(3) == b"com"
+            assert stream.seek(-3, 2) == 5
+            assert stream.tell() == 5 and stream.read(3) == b"ete"
+            assert stream.read(1) == b""
+            with pytest.raises(ValueError):
+                stream.seek(9)
     assert path.read_bytes() == b"complete"
     assert [p.name for p in tmp_path.iterdir()] == ["media"]
 

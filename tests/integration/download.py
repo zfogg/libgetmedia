@@ -16,7 +16,11 @@ checkpoint_requests = {}
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path.startswith("/checkpoint"):
-            payload = b"x" * 150000
+            payload = (
+                (bytes(range(251)) * 598)[:150000]
+                if self.path.startswith("/checkpoint-seek")
+                else b"x" * 150000
+            )
             value = self.headers.get("Range", "")
             assert value.startswith("bytes=")
             start, end = (int(v) for v in value[6:].split("-"))
@@ -27,7 +31,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                         checkpoint_requests.get(self.path, 0) + 1
                     )
                     if (
-                        self.path == "/checkpoint-changing"
+                        self.path
+                        in ("/checkpoint-changing", "/checkpoint-seek-changing")
                         and checkpoint_requests[self.path] > 1
                     ):
                         etag = '"checkpoint2"'

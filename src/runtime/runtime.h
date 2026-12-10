@@ -54,8 +54,9 @@ int gm_runtime_open_validated_range(gm_runtime *runtime, const char *url,
 int gm_stream_read(gm_stream *stream, void *buffer, size_t capacity,
                    size_t *read_count, CURLcode *error);
 void gm_stream_close(gm_stream *stream);
-/* Close from a non-runtime thread, cancel/drain all work and join. No new
- * submissions may race with close; retained task handles remain releasable. */
+/* Close from a non-runtime thread, cancel/drain all work and join. A submitter
+ * racing with close must hold its own runtime reference; it is rejected once
+ * shutdown starts. Retained task handles remain releasable. */
 int gm_runtime_close(gm_runtime *runtime);
 
 #endif

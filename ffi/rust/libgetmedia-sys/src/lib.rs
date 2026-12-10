@@ -13,6 +13,11 @@ pub struct StreamHandle {
 }
 #[cfg(feature = "experimental-http")]
 #[repr(C)]
+pub struct SeekableStreamHandle {
+    _private: [u8; 0],
+}
+#[cfg(feature = "experimental-http")]
+#[repr(C)]
 pub struct SegmentedStreamHandle {
     _private: [u8; 0],
 }
@@ -95,6 +100,22 @@ extern "C" {
         count: *mut usize,
     ) -> c_int;
     pub fn getmedia_stream_close(stream: *mut StreamHandle);
+    pub fn getmedia_seekable_stream_open_url(
+        context: *mut ContextHandle,
+        url: *const c_char,
+        timeout_ms: u32,
+        capacity: usize,
+        out: *mut *mut SeekableStreamHandle,
+    ) -> c_int;
+    pub fn getmedia_seekable_stream_size(stream: *const SeekableStreamHandle) -> u64;
+    pub fn getmedia_seekable_stream_seek(stream: *mut SeekableStreamHandle, offset: u64) -> c_int;
+    pub fn getmedia_seekable_stream_read(
+        stream: *mut SeekableStreamHandle,
+        buffer: *mut std::ffi::c_void,
+        capacity: usize,
+        count: *mut usize,
+    ) -> c_int;
+    pub fn getmedia_seekable_stream_close(stream: *mut SeekableStreamHandle);
     pub fn getmedia_hls_stream_open_url(
         context: *mut ContextHandle,
         url: *const c_char,
