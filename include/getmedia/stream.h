@@ -14,6 +14,7 @@ extern "C" {
  */
 typedef struct getmedia_context getmedia_context;
 typedef struct getmedia_stream getmedia_stream;
+typedef struct getmedia_hls_stream getmedia_hls_stream;
 
 typedef enum getmedia_stream_status {
   GETMEDIA_STREAM_OK = 0,
@@ -22,7 +23,9 @@ typedef enum getmedia_stream_status {
   GETMEDIA_STREAM_CANCELLED = 3,
   GETMEDIA_STREAM_TIMEOUT = 4,
   GETMEDIA_STREAM_NETWORK_ERROR = 5,
-  GETMEDIA_STREAM_INTERNAL_ERROR = 6
+  GETMEDIA_STREAM_INTERNAL_ERROR = 6,
+  GETMEDIA_STREAM_UNSUPPORTED = 7,
+  GETMEDIA_STREAM_LIMIT_EXCEEDED = 8
 } getmedia_stream_status;
 
 typedef struct getmedia_context_options {
@@ -60,6 +63,25 @@ GETMEDIA_EXPORT void getmedia_stream_release(getmedia_stream *stream);
  * NULL is accepted. Synchronize use of a particular reference with its close.
  */
 GETMEDIA_EXPORT void getmedia_stream_close(getmedia_stream *stream);
+
+/* Fetch and parse a media playlist synchronously (maximum 1 MiB and 10000
+ * segments), then schedule bounded parallel segment downloads. Currently only
+ * unencrypted VOD media playlists without discontinuities are supported;
+ * master and live playlists return UNSUPPORTED. Segment response memory is
+ * bounded by parallelism * max_segment_bytes. The caller must serialize
+ * context close with this call; timeout_ms applies to each HTTP request. */
+GETMEDIA_EXPORT getmedia_stream_status getmedia_hls_stream_open_url(
+    getmedia_context *context, const char *url, uint32_t timeout_ms,
+    uint32_t parallelism, size_t max_segment_bytes, getmedia_hls_stream **out);
+/* Blocking ordered bytes, with the same EOF and error rules as stream_read.
+ * One reader at a time; each concurrent user holds its own reference. */
+GETMEDIA_EXPORT getmedia_stream_status
+getmedia_hls_stream_read(getmedia_hls_stream *stream, void *buffer,
+                         size_t capacity, size_t *read_count);
+GETMEDIA_EXPORT void getmedia_hls_stream_retain(getmedia_hls_stream *stream);
+GETMEDIA_EXPORT void getmedia_hls_stream_release(getmedia_hls_stream *stream);
+/* Cancel and release one reference; blocked readers wake with CANCELLED. */
+GETMEDIA_EXPORT void getmedia_hls_stream_close(getmedia_hls_stream *stream);
 
 #ifdef __cplusplus
 }

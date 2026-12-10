@@ -20,7 +20,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(b"not media")
             return
-        if self.path == "/hls/first":
+        if self.path == "/hls/list.m3u8":
+            body = (
+                b"#EXTM3U\n#EXT-X-TARGETDURATION:2\n"
+                b"#EXTINF:1,\nfirst\n#EXTINF:1,\nsecond\n"
+                b"#EXTINF:1,\nthird\n#EXT-X-ENDLIST\n"
+            )
+        elif self.path == "/hls/live.m3u8":
+            body = b"#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:1,\nwait\n"
+        elif self.path == "/hls/first":
             if not second_started.wait(3):
                 self.send_error(500, "second request did not run concurrently")
                 return

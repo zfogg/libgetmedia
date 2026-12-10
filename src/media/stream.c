@@ -1,12 +1,32 @@
 #include "../runtime/runtime.h"
+#include "hls/download.h"
 #include <getmedia/stream.h>
 #include <limits.h>
+#include <stdatomic.h>
 #include <stddef.h>
 #include <stdlib.h>
 
 struct getmedia_context {
   gm_runtime *runtime;
 };
+
+struct getmedia_hls_stream {
+  atomic_uint refs;
+  gm_hls_download *download;
+};
+
+static getmedia_stream_status transport_status(CURLcode error) {
+  switch (error) {
+  case CURLE_ABORTED_BY_CALLBACK:
+    return GETMEDIA_STREAM_CANCELLED;
+  case CURLE_OPERATION_TIMEDOUT:
+    return GETMEDIA_STREAM_TIMEOUT;
+  case CURLE_OK:
+    return GETMEDIA_STREAM_INTERNAL_ERROR;
+  default:
+    return GETMEDIA_STREAM_NETWORK_ERROR;
+  }
+}
 
 void getmedia_context_options_init(getmedia_context_options *options) {
   if (options) {
@@ -72,16 +92,7 @@ getmedia_stream_status getmedia_stream_read(getmedia_stream *stream,
     return GETMEDIA_STREAM_OK;
   if (result == 1)
     return GETMEDIA_STREAM_EOF;
-  switch (error) {
-  case CURLE_ABORTED_BY_CALLBACK:
-    return GETMEDIA_STREAM_CANCELLED;
-  case CURLE_OPERATION_TIMEDOUT:
-    return GETMEDIA_STREAM_TIMEOUT;
-  case CURLE_OK:
-    return GETMEDIA_STREAM_INTERNAL_ERROR;
-  default:
-    return GETMEDIA_STREAM_NETWORK_ERROR;
-  }
+  return transport_status(error);
 }
 
 void getmedia_stream_retain(getmedia_stream *stream) {
@@ -94,4 +105,114 @@ void getmedia_stream_release(getmedia_stream *stream) {
 
 void getmedia_stream_close(getmedia_stream *stream) {
   gm_stream_close((gm_stream *)stream);
+}
+
+getmedia_stream_status getmedia_hls_stream_open_url(
+    getmedia_context *context, const char *url, uint32_t timeout_ms,
+    uint32_t parallelism, size_t max_segment_bytes, getmedia_hls_stream **out) {
+  enum { MAX_PLAYLIST_BYTES = 1024 * 1024, MAX_SEGMENTS = 10000 };
+  if (!out)
+    return GETMEDIA_STREAM_INVALID_ARGUMENT;
+  *out = NULL;
+  if (!context || !url || !*url || !parallelism || parallelism > 32 ||
+      !max_segment_bytes || max_segment_bytes > SIZE_MAX / parallelism ||
+      (uint64_t)timeout_ms > (uint64_t)LONG_MAX ||
+      gm_runtime_is_loop_thread(context->runtime))
+    return GETMEDIA_STREAM_INVALID_ARGUMENT;
+  unsigned char *data = malloc(MAX_PLAYLIST_BYTES + 1);
+  if (!data)
+    return GETMEDIA_STREAM_INTERNAL_ERROR;
+  gm_stream *input = NULL;
+  if (gm_runtime_open_stream(context->runtime, url, (long)timeout_ms, 16384,
+                             &input)) {
+    free(data);
+    return GETMEDIA_STREAM_INTERNAL_ERROR;
+  }
+  size_t length = 0, count = 0;
+  CURLcode error = CURLE_OK;
+  int result = 0;
+  while (length <= MAX_PLAYLIST_BYTES &&
+         (result = gm_stream_read(input, data + length,
+                                  MAX_PLAYLIST_BYTES + 1 - length, &count,
+                                  &error)) == 0)
+    length += count;
+  gm_stream_close(input);
+  if (length > MAX_PLAYLIST_BYTES) {
+    free(data);
+    return GETMEDIA_STREAM_LIMIT_EXCEEDED;
+  }
+  if (result != 1) {
+    free(data);
+    return transport_status(error);
+  }
+  getmedia_hls_playlist *playlist = NULL;
+  getmedia_hls_status parsed =
+      getmedia_hls_parse((const char *)data, length, MAX_SEGMENTS, &playlist);
+  free(data);
+  if (parsed != GETMEDIA_HLS_OK) {
+    if (parsed == GETMEDIA_HLS_UNSUPPORTED)
+      return GETMEDIA_STREAM_UNSUPPORTED;
+    if (parsed == GETMEDIA_HLS_LIMIT)
+      return GETMEDIA_STREAM_LIMIT_EXCEEDED;
+    if (parsed == GETMEDIA_HLS_INVALID)
+      return GETMEDIA_STREAM_INVALID_ARGUMENT;
+    return GETMEDIA_STREAM_INTERNAL_ERROR;
+  }
+  getmedia_hls_stream *stream = calloc(1, sizeof(*stream));
+  if (!stream) {
+    getmedia_hls_playlist_free(playlist);
+    return GETMEDIA_STREAM_INTERNAL_ERROR;
+  }
+  parsed = gm_hls_download_create(context->runtime, url, playlist, parallelism,
+                                  max_segment_bytes, (long)timeout_ms,
+                                  &stream->download);
+  getmedia_hls_playlist_free(playlist);
+  if (parsed != GETMEDIA_HLS_OK) {
+    free(stream);
+    if (parsed == GETMEDIA_HLS_UNSUPPORTED)
+      return GETMEDIA_STREAM_UNSUPPORTED;
+    if (parsed == GETMEDIA_HLS_INVALID)
+      return GETMEDIA_STREAM_INVALID_ARGUMENT;
+    return GETMEDIA_STREAM_INTERNAL_ERROR;
+  }
+  atomic_init(&stream->refs, 1);
+  *out = stream;
+  return GETMEDIA_STREAM_OK;
+}
+
+getmedia_stream_status getmedia_hls_stream_read(getmedia_hls_stream *stream,
+                                                void *buffer, size_t capacity,
+                                                size_t *read_count) {
+  if (!stream || !buffer || !capacity || !read_count)
+    return GETMEDIA_STREAM_INVALID_ARGUMENT;
+  getmedia_hls_stream_retain(stream);
+  CURLcode error = CURLE_OK;
+  int result = gm_hls_download_read(stream->download, buffer, capacity,
+                                    read_count, &error);
+  getmedia_hls_stream_release(stream);
+  if (result == 0)
+    return GETMEDIA_STREAM_OK;
+  if (result == 1)
+    return GETMEDIA_STREAM_EOF;
+  return transport_status(error);
+}
+
+void getmedia_hls_stream_retain(getmedia_hls_stream *stream) {
+  if (stream)
+    atomic_fetch_add_explicit(&stream->refs, 1, memory_order_relaxed);
+}
+
+void getmedia_hls_stream_release(getmedia_hls_stream *stream) {
+  if (stream &&
+      atomic_fetch_sub_explicit(&stream->refs, 1, memory_order_acq_rel) == 1) {
+    gm_hls_download_close(stream->download);
+    free(stream);
+  }
+}
+
+void getmedia_hls_stream_close(getmedia_hls_stream *stream) {
+  if (stream) {
+    gm_hls_download_cancel(stream->download);
+    getmedia_hls_stream_release(stream);
+  }
 }

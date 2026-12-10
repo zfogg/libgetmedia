@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import ctypes
 import threading
-from types import TracebackType
 from typing import Self
 
 from . import NativeError, _load_library
@@ -54,14 +53,22 @@ def _stream_library() -> ctypes.CDLL:
             ctypes.POINTER(ctypes.c_size_t),
         ]
         lib.getmedia_stream_read.restype = ctypes.c_int
-        for name in (
-            "getmedia_stream_retain",
-            "getmedia_stream_release",
-            "getmedia_stream_close",
-        ):
-            function = getattr(lib, name)
-            function.argtypes = [handle]
-            function.restype = None
+        lib.getmedia_hls_stream_open_url.argtypes = [
+            handle,
+            ctypes.c_char_p,
+            ctypes.c_uint32,
+            ctypes.c_uint32,
+            ctypes.c_size_t,
+            ctypes.POINTER(handle),
+        ]
+        lib.getmedia_hls_stream_open_url.restype = ctypes.c_int
+        lib.getmedia_hls_stream_read.argtypes = lib.getmedia_stream_read.argtypes
+        lib.getmedia_hls_stream_read.restype = ctypes.c_int
+        for prefix in ("getmedia_stream", "getmedia_hls_stream"):
+            for suffix in ("retain", "release", "close"):
+                function = getattr(lib, f"{prefix}_{suffix}")
+                function.argtypes = [handle]
+                function.restype = None
     except AttributeError as error:
         raise NativeError("Native library lacks the experimental stream API") from error
     return lib
@@ -113,6 +120,46 @@ class Client:
             )
         return Stream(self._library, output)
 
+    def open_hls_stream(
+        self,
+        url: str,
+        *,
+        timeout_ms: int = 0,
+        parallelism: int = 4,
+        max_segment_bytes: int = 8 * 1024 * 1024,
+    ) -> Stream:
+        """Fetch a VOD media playlist and open its ordered segment stream.
+
+        This call blocks while the playlist is fetched. Live, encrypted, master,
+        and discontinuous playlists are not yet supported.
+        """
+        if not isinstance(url, str) or not url or "\0" in url:
+            raise ValueError("url must be a nonempty string without NUL")
+        if not isinstance(timeout_ms, int) or not 0 <= timeout_ms <= 0xFFFFFFFF:
+            raise ValueError("timeout_ms must be a nonnegative 32-bit integer")
+        if not isinstance(parallelism, int) or not 1 <= parallelism <= 32:
+            raise ValueError("parallelism must be between 1 and 32")
+        if (
+            not isinstance(max_segment_bytes, int)
+            or not 1 <= max_segment_bytes <= 0xFFFFFFFF
+        ):
+            raise ValueError("max_segment_bytes must be between 1 and 4294967295")
+        output = ctypes.c_void_p()
+        with self._lock:
+            if not self._handle:
+                raise ValueError("client is closed")
+            _check(
+                self._library.getmedia_hls_stream_open_url(
+                    self._handle,
+                    url.encode("utf-8"),
+                    timeout_ms,
+                    parallelism,
+                    max_segment_bytes,
+                    ctypes.byref(output),
+                )
+            )
+        return Stream(self._library, output, hls=True)
+
     def close(self) -> None:
         """Cancel active streams and wait for native runtime shutdown."""
         with self._lock:
@@ -136,11 +183,18 @@ class Client:
 class Stream:
     """A bounded, blocking byte stream with an async iteration adapter."""
 
-    def __init__(self, library: ctypes.CDLL, handle: ctypes.c_void_p) -> None:
+    def __init__(
+        self, library: ctypes.CDLL, handle: ctypes.c_void_p, *, hls: bool = False
+    ) -> None:
         self._library = library
         self._handle = handle
         self._lock = threading.Lock()
         self._read_lock = threading.Lock()
+        prefix = "getmedia_hls_stream" if hls else "getmedia_stream"
+        self._retain = getattr(library, f"{prefix}_retain")
+        self._release = getattr(library, f"{prefix}_release")
+        self._read = getattr(library, f"{prefix}_read")
+        self._close = getattr(library, f"{prefix}_close")
 
     def read(self, size: int = 65536) -> bytes:
         """Read up to size bytes; return b'' at EOF. One reader at a time."""
@@ -153,19 +207,17 @@ class Stream:
                 if not self._handle:
                     raise ValueError("stream is closed")
                 handle = self._handle
-                self._library.getmedia_stream_retain(handle)
+                self._retain(handle)
             try:
                 buffer = ctypes.create_string_buffer(size)
                 count = ctypes.c_size_t()
-                status = self._library.getmedia_stream_read(
-                    handle, buffer, size, ctypes.byref(count)
-                )
+                status = self._read(handle, buffer, size, ctypes.byref(count))
                 if status == 1:
                     return b""
                 _check(status)
                 return buffer.raw[: count.value]
             finally:
-                self._library.getmedia_stream_release(handle)
+                self._release(handle)
         finally:
             self._read_lock.release()
 
@@ -175,7 +227,7 @@ class Stream:
         try:
             return await asyncio.shield(worker)
         except asyncio.CancelledError:
-            self.close()
+            await asyncio.to_thread(self.close)
             try:
                 await worker
             except Exception:
@@ -187,7 +239,7 @@ class Stream:
         with self._lock:
             handle, self._handle = self._handle, ctypes.c_void_p()
         if handle:
-            self._library.getmedia_stream_close(handle)
+            self._close(handle)
 
     def __enter__(self) -> Self:
         return self
@@ -199,7 +251,7 @@ class Stream:
         return self
 
     async def __aexit__(self, *_args: object) -> None:
-        self.close()
+        await asyncio.to_thread(self.close)
 
     def __aiter__(self) -> Self:
         return self

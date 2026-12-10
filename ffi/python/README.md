@@ -2,7 +2,7 @@
 
 The experimental `Client` and `Stream` support direct HTTP(S) URLs when the
 native library is built with `GETMEDIA_EXPERIMENTAL_HTTP=ON`. The API remains
-under development and does not yet extract website media or parse manifests.
+under development and does not yet extract website media.
 
 ```python
 from getmedia import Client
@@ -28,6 +28,10 @@ managers. The default network policy rejects local and private destinations;
 `Client(allow_private_network=True)` is intended for trusted applications.
 HTTP redirects are not yet supported. Failures raise `StreamError`, whose
 `status` is the native status code.
+
+`client.open_hls_stream(playlist_url)` synchronously fetches an unencrypted VOD
+media playlist and returns an ordered stream with bounded parallel segment
+fetching. Live, master, encrypted and discontinuous playlists are unsupported.
 
 The template's prime example is still present while the project is migrated:
 

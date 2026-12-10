@@ -40,6 +40,25 @@ int main(int argc, char **argv) {
   CHECK(status == GETMEDIA_STREAM_EOF && count == 0 && total == 11 &&
         !memcmp(bytes, "hello media", 11));
   getmedia_stream_close(stream);
+  char playlist[1024];
+  CHECK(snprintf(playlist, sizeof(playlist), "%shls/list.m3u8", argv[1]) <
+        (int)sizeof(playlist));
+  getmedia_hls_stream *hls = NULL;
+  CHECK(getmedia_hls_stream_open_url(context, playlist, 5000, 2, 1024, &hls) ==
+        GETMEDIA_STREAM_OK);
+  total = 0;
+  while ((status = getmedia_hls_stream_read(hls, bytes + total,
+                                            sizeof(bytes) - total, &count)) ==
+         GETMEDIA_STREAM_OK)
+    total += count;
+  CHECK(status == GETMEDIA_STREAM_EOF && total == 18 &&
+        !memcmp(bytes, "first-second-third", total));
+  getmedia_hls_stream_close(hls);
+  CHECK(snprintf(playlist, sizeof(playlist), "%shls/live.m3u8", argv[1]) <
+        (int)sizeof(playlist));
+  CHECK(getmedia_hls_stream_open_url(context, playlist, 5000, 2, 1024, &hls) ==
+            GETMEDIA_STREAM_UNSUPPORTED &&
+        !hls);
   char missing[1024];
   CHECK(snprintf(missing, sizeof(missing), "%smissing", argv[1]) <
         (int)sizeof(missing));

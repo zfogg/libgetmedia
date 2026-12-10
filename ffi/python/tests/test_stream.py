@@ -10,12 +10,19 @@ from getmedia import Client, StreamError, _load_library
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path == "/playlist":
+            body = b"#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:1,\none\n#EXTINF:1,\ntwo\n#EXT-X-ENDLIST\n"
+        elif self.path == "/one":
+            body = b"first-"
+        elif self.path == "/two":
+            body = b"second"
+        else:
+            body = bytes(range(251)) * 1000
         if self.path == "/slow":
             time.sleep(0.5)
         if self.path == "/missing":
             self.send_error(404)
             return
-        body = bytes(range(251)) * 1000
         try:
             self.send_response(200)
             self.send_header("Content-Length", str(len(body)))
@@ -58,6 +65,11 @@ def test_stream_lifecycle_and_network_policy(server):
             with pytest.raises(StreamError) as error:
                 stream.read()
             assert error.value.status == 5
+        with client.open_hls_stream(server + "/playlist", parallelism=2) as stream:
+            chunks = []
+            while chunk := stream.read(3):
+                chunks.append(chunk)
+            assert b"".join(chunks) == b"first-second"
         stream = client.open_stream(server + "/slow")
         client.close()
         with pytest.raises(StreamError) as error:
