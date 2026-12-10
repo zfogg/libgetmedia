@@ -1,8 +1,0 @@
-[package]
-name = "cxx-template-sys"
-version = "0.5.0"
-build = "build.rs"
-edition = "2021"
-license = "MIT"
-links = "cxx-template"
-description = "Low-level bindings for cxx-template"

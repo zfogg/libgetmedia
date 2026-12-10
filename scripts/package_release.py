@@ -314,18 +314,18 @@ def main() -> int:
         "-G",
         "Ninja",
         "-DCMAKE_BUILD_TYPE=Release",
-        "-DCMAKE_C_COMPILER=" + os.environ.get("CXX_TEMPLATE_RELEASE_CC", "clang"),
-        "-DCMAKE_CXX_COMPILER=" + os.environ.get("CXX_TEMPLATE_RELEASE_CXX", "clang++"),
-        "-DCXX_TEMPLATE_BUILD_SHARED=ON",
-        "-DCXX_TEMPLATE_BUILD_STATIC=ON",
-        "-DCXX_TEMPLATE_BUILD_CLI=ON",
-        "-DCXX_TEMPLATE_BUILD_TESTS=ON",
-        "-DCXX_TEMPLATE_WARNINGS_AS_ERRORS=ON",
-        "-DCXX_TEMPLATE_BUILD_RUST="
+        "-DCMAKE_C_COMPILER=" + os.environ.get("GETMEDIA_RELEASE_CC", "clang"),
+        "-DCMAKE_CXX_COMPILER=" + os.environ.get("GETMEDIA_RELEASE_CXX", "clang++"),
+        "-DGETMEDIA_BUILD_SHARED=ON",
+        "-DGETMEDIA_BUILD_STATIC=ON",
+        "-DGETMEDIA_BUILD_CLI=ON",
+        "-DGETMEDIA_BUILD_TESTS=ON",
+        "-DGETMEDIA_WARNINGS_AS_ERRORS=ON",
+        "-DGETMEDIA_BUILD_RUST="
         + ("ON" if (ROOT / "ffi/rust/Cargo.toml").is_file() else "OFF"),
-        "-DCXX_TEMPLATE_BUILD_GO="
+        "-DGETMEDIA_BUILD_GO="
         + ("ON" if (ROOT / "ffi/go/go.mod").is_file() else "OFF"),
-        "-DCXX_TEMPLATE_BUILD_PYTHON="
+        "-DGETMEDIA_BUILD_PYTHON="
         + ("ON" if (ROOT / "ffi/python/pyproject.toml").is_file() else "OFF"),
     ]
     if os.environ.get("RAPLACE_EXECUTABLE"):
@@ -413,7 +413,7 @@ def main() -> int:
                     "Ninja",
                     "-DCMAKE_BUILD_TYPE=Release",
                     "-DCMAKE_C_COMPILER="
-                    + os.environ.get("CXX_TEMPLATE_RELEASE_CC", "clang"),
+                    + os.environ.get("GETMEDIA_RELEASE_CC", "clang"),
                     "-DCMAKE_PREFIX_PATH=" + str(prefix),
                     "-DCONSUMER_LINKAGE=" + linkage,
                 )

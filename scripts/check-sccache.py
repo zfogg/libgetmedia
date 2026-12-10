@@ -18,7 +18,9 @@ with socket.socket() as listener:
     port = listener.getsockname()[1]
 env = os.environ.copy()
 env["SCCACHE_SERVER_PORT"] = str(port)
-if os.name == "nt":
+if env.get("SCCACHE_DIR"):
+    pass  # Honor an explicit cache directory.
+elif os.name == "nt":
     env["SCCACHE_DIR"] = (
         str(Path(env["LOCALAPPDATA"]) / "Temp" / "sccache")
         if env.get("LOCALAPPDATA")
@@ -67,9 +69,11 @@ try:
                 "-DCMAKE_BUILD_TYPE=Debug",
                 "-DCMAKE_C_COMPILER=" + env.get("C_COMPILER", "clang"),
                 "-DCMAKE_CXX_COMPILER=" + env.get("CXX_COMPILER", "clang++"),
-                "-DCXX_TEMPLATE_BUILD_TESTS=OFF",
-                "-DCXX_TEMPLATE_BUILD_SHARED=OFF",
+                "-DGETMEDIA_BUILD_TESTS=OFF",
+                "-DGETMEDIA_BUILD_SHARED=OFF",
             ]
+            if env.get("GETMEDIA_CACHE_CHECK_EXPERIMENTAL") == "1":
+                args.append("-DGETMEDIA_EXPERIMENTAL_HTTP=ON")
             if env.get("RAPLACE_EXECUTABLE"):
                 args.append("-DRAPLACE_EXECUTABLE=" + env["RAPLACE_EXECUTABLE"])
             run(*args)
@@ -78,7 +82,7 @@ try:
                 "--build",
                 str(build),
                 "--parallel",
-                env.get("CXX_TEMPLATE_JOBS", "2"),
+                env.get("GETMEDIA_JOBS", "2"),
             )
             before = hits()
             run(
@@ -87,7 +91,7 @@ try:
                 str(build),
                 "--clean-first",
                 "--parallel",
-                env.get("CXX_TEMPLATE_JOBS", "2"),
+                env.get("GETMEDIA_JOBS", "2"),
             )
             after = hits()
             print(f"sccache hits in {name} fresh tree: {before} -> {after}", flush=True)

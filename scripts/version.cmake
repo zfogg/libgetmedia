@@ -7,9 +7,9 @@ endif()
 if(FIELD STREQUAL "semantic")
   set(value "${semantic}")
 elseif(FIELD STREQUAL "version" OR FIELD STREQUAL "describe")
-  if(DEFINED ENV{CXX_TEMPLATE_GIT_DESCRIBE}
-     AND NOT "$ENV{CXX_TEMPLATE_GIT_DESCRIBE}" STREQUAL "")
-    set(description "$ENV{CXX_TEMPLATE_GIT_DESCRIBE}")
+  if(DEFINED ENV{GETMEDIA_GIT_DESCRIBE}
+     AND NOT "$ENV{GETMEDIA_GIT_DESCRIBE}" STREQUAL "")
+    set(description "$ENV{GETMEDIA_GIT_DESCRIBE}")
   else()
     execute_process(
       COMMAND git describe --tags --always --dirty

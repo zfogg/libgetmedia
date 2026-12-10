@@ -1,0 +1,12 @@
+[package]
+name = "libgetmedia-sys"
+version = "0.1.0"
+build = "build.rs"
+edition = "2021"
+license = "MIT"
+links = "getmedia"
+description = "Low-level bindings for libgetmedia"
+
+[features]
+experimental-http = []
+ffmpeg = ["experimental-http"]

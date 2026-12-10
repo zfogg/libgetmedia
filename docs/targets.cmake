@@ -27,10 +27,10 @@ configure_file(
   @ONLY)
 configure_file(
   "${_docs_root}/docs/docs-native.pc.in"
-  "${_docs_native}/pkgconfig/cxx-template.pc"
+  "${_docs_native}/pkgconfig/libgetmedia.pc"
   @ONLY)
 set(_docs_environment
-    "CXX_TEMPLATE_LIB_DIR=${_docs_native}"
+    "GETMEDIA_LIB_DIR=${_docs_native}"
     "PKG_CONFIG_PATH=${_docs_native}/pkgconfig"
     "GOMODCACHE=${DEPENDENCY_CACHE_SRC_DIR}/go-modules"
     "GOCACHE=${DEPENDENCY_CACHE_BUILD_DIR}/go"
@@ -55,11 +55,11 @@ set(_docs_native_args
     -DCMAKE_BUILD_TYPE=Debug
     -DCMAKE_C_COMPILER=clang
     -DCMAKE_CXX_COMPILER=clang++
-    -DCXX_TEMPLATE_BUILD_SHARED=OFF
-    -DCXX_TEMPLATE_BUILD_STATIC=ON
-    -DCXX_TEMPLATE_BUILD_CLI=OFF
-    -DCXX_TEMPLATE_BUILD_TESTS=OFF
-    -DCXX_TEMPLATE_BUILD_DOCS=OFF)
+    -DGETMEDIA_BUILD_SHARED=OFF
+    -DGETMEDIA_BUILD_STATIC=ON
+    -DGETMEDIA_BUILD_CLI=OFF
+    -DGETMEDIA_BUILD_TESTS=OFF
+    -DGETMEDIA_BUILD_DOCS=OFF)
 if(DEFINED ENV{RAPLACE_EXECUTABLE}
    AND NOT "$ENV{RAPLACE_EXECUTABLE}" STREQUAL "")
   list(APPEND _docs_native_args "-DRAPLACE_EXECUTABLE=$ENV{RAPLACE_EXECUTABLE}")

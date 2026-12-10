@@ -19,11 +19,13 @@ parser.add_argument("--pkg-config-dir", required=True)
 parser.add_argument("--source-cache", required=True)
 parser.add_argument("--build-cache", required=True)
 parser.add_argument("--linkage", choices=("static", "shared"), required=True)
+parser.add_argument("--experimental-http", action="store_true")
+parser.add_argument("--ffmpeg", action="store_true")
 args = parser.parse_args()
 
 env = os.environ.copy()
-env["CXX_TEMPLATE_LIB_DIR"] = args.library_dir
-env["CXX_TEMPLATE_LINK"] = args.linkage
+env["GETMEDIA_LIB_DIR"] = args.library_dir
+env["GETMEDIA_LINK"] = args.linkage
 env["PKG_CONFIG_PATH"] = (
     args.pkg_config_dir + os.pathsep + env.get("PKG_CONFIG_PATH", "")
 )
@@ -33,12 +35,24 @@ env["CARGO_TARGET_DIR"] = str(Path(args.build_cache) / "rust-bindings")
 env["GOCACHE"] = str(Path(args.build_cache) / "go")
 env["GOMODCACHE"] = str(Path(args.source_cache) / "go-modules")
 if args.language == "python":
-    env["CXX_TEMPLATE_LIBRARY"] = args.native_library
+    env["GETMEDIA_LIBRARY"] = args.native_library
+    if os.name == "nt" and "GETMEDIA_DLL_DIRS" not in env:
+        directories = []
+        for entry in env["PKG_CONFIG_PATH"].split(os.pathsep):
+            if entry:
+                candidate = Path(entry).parent.parent / "bin"
+                if candidate.is_dir():
+                    directories.append(str(candidate))
+        env["GETMEDIA_DLL_DIRS"] = os.pathsep.join(directories)
     env["UV_CACHE_DIR"] = str(Path(args.source_cache) / "uv")
     env["UV_PROJECT_ENVIRONMENT"] = str(Path(args.build_cache) / "python-bindings")
     command = ["uv", "run", "--locked", "pytest"]
 elif args.language == "rust":
     command = ["cargo", "test", "--locked", "--workspace"]
+    if args.ffmpeg:
+        command.extend(["--features", "ffmpeg"])
+    elif args.experimental_http:
+        command.extend(["--features", "experimental-http"])
 else:
     if os.name == "nt" and platform.machine().lower() in {"arm64", "aarch64"}:
         # The hosted runner also has x64 MinGW; select the native ARM compiler.
@@ -47,9 +61,14 @@ else:
     # A content fingerprint in the cgo flags invalidates only affected builds.
     digest = hashlib.sha256()
     inputs = [
-        root / "include/cxx-template/lib.h",
-        Path(args.generated_dir) / "cxx-template/export.h",
+        root / "include/libgetmedia/lib.h",
+        Path(args.generated_dir) / "libgetmedia/export.h",
     ]
+    if args.experimental_http:
+        inputs.append(root / "include/getmedia/stream.h")
+        inputs.append(root / "include/getmedia/download.h")
+    if args.ffmpeg:
+        inputs.append(root / "include/getmedia/remux.h")
     inputs.extend(
         path
         for path in sorted(Path(args.library_dir).iterdir())
@@ -61,8 +80,13 @@ else:
         digest.update(path.read_bytes())
     env["CGO_CFLAGS"] = (
         env.get("CGO_CFLAGS", "")
-        + " -DCXX_TEMPLATE_BINDING_HASH=0x"
+        + " -DGETMEDIA_BINDING_HASH=0x"
         + digest.hexdigest()[:16]
     )
-    command = ["go", "test", "-count=1", "./..."]
+    command = ["go", "test", "-count=1"]
+    if args.ffmpeg:
+        command.extend(["-tags", "getmedia_experimental,getmedia_ffmpeg"])
+    elif args.experimental_http:
+        command.extend(["-tags", "getmedia_experimental"])
+    command.append("./...")
 subprocess.run(command, cwd=root / "ffi" / args.language, env=env, check=True)

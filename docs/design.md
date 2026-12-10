@@ -1,14 +1,6 @@
 # Design and reference inventory
 
-The template identity is `zfogg/cxx-template`. The repository directory, CMake
-project, CLI and safe Rust package are `cxx-template`; the sys package is
-`cxx-template-sys`. The shared and static build targets are `libcxx-template`
-and `libcxx-template-static`, with installed aliases `cxx-template::shared`
-and `cxx-template::static`. The public header is `include/cxx-template/lib.h`,
-the C symbol prefix is `cxx_template_`, and the macro prefix is
-`CXX_TEMPLATE_`. The Go module is `github.com/zfogg/cxx-template/ffi/go` and
-the intended Pages URL is `https://zfogg.github.io/cxx-template/`. Initialization
-adapts these names for a new project.
+The repository is `zfogg/libgetmedia`. The CMake project is `libgetmedia`, the CLI is `getmedia`, and the library artifact is `getmedia`. The Rust packages are `libgetmedia` and `libgetmedia-sys`. The build targets are `liblibgetmedia` and `liblibgetmedia-static`, with installed aliases `libgetmedia::shared` and `libgetmedia::static`. The public header is `include/libgetmedia/lib.h`, the C symbol prefix is `getmedia_`, and the macro prefix is `GETMEDIA_`. The Go module is `github.com/zfogg/libgetmedia/ffi/go` and the Pages URL is `https://zfogg.github.io/libgetmedia/`.
 
 This repository is in development. The C ABI owns iterator storage and exposes
 explicit create/destroy operations; consumers own output buffers. Each iterator

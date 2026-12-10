@@ -1,16 +1,16 @@
 [value]
-project_name = "cxx-template"
+project_name = "libgetmedia"
 repository_owner = "zfogg"
-repository_name = "cxx-template"
-project_description = "Reusable native C and C++ project template"
-project_version = "0.5.0"
-symbol_prefix = "cxx_template"
-library_name = "cxx-template"
-cli_name = "cxx-template"
-rust_package = "cxx-template"
-rust_sys_package = "cxx-template-sys"
-go_module = "github.com/zfogg/cxx-template/ffi/go"
-go_package = "prime"
+repository_name = "libgetmedia"
+project_description = "A native C and C++ project"
+project_version = "0.1.0"
+symbol_prefix = "getmedia"
+library_name = "getmedia"
+cli_name = "getmedia"
+rust_package = "libgetmedia"
+rust_sys_package = "libgetmedia-sys"
+go_module = "github.com/zfogg/libgetmedia/ffi/go"
+go_package = "libgetmedia"
 rust_enabled = true
 go_enabled = true
 python_enabled = true
