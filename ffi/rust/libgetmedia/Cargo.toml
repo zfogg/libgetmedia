@@ -7,6 +7,7 @@ description = "Safe bindings for libgetmedia"
 
 [features]
 experimental-http = ["libgetmedia-sys/experimental-http"]
+ffmpeg = ["experimental-http", "libgetmedia-sys/ffmpeg"]
 
 [dependencies]
 libgetmedia-sys = { path = "../libgetmedia-sys", version = "0.1.0" }

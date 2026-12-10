@@ -1,6 +1,25 @@
 //! Low-level C ABI declarations for libgetmedia.
 use std::ffi::{c_char, c_int};
 
+#[cfg(feature = "ffmpeg")]
+extern "C" {
+    pub fn getmedia_merge_files(
+        video: *const c_char,
+        audio: *const c_char,
+        output: *const c_char,
+        container: *const c_char,
+        progress: Option<unsafe extern "C" fn(u64, *mut std::ffi::c_void) -> c_int>,
+        userdata: *mut std::ffi::c_void,
+    ) -> c_int;
+    pub fn getmedia_remux_file(
+        input: *const c_char,
+        output: *const c_char,
+        container: *const c_char,
+        progress: Option<unsafe extern "C" fn(u64, *mut std::ffi::c_void) -> c_int>,
+        userdata: *mut std::ffi::c_void,
+    ) -> c_int;
+}
+
 #[cfg(feature = "experimental-http")]
 #[repr(C)]
 pub struct ContextHandle {

@@ -104,6 +104,9 @@ foreach(language IN ITEMS RUST GO PYTHON)
     if(GETMEDIA_EXPERIMENTAL_HTTP)
       list(APPEND binding_command --experimental-http)
     endif()
+    if(GETMEDIA_EXPERIMENTAL_HTTP AND GETMEDIA_ENABLE_FFMPEG)
+      list(APPEND binding_command --ffmpeg)
+    endif()
     add_custom_target(
       ${lower_language}-test
       COMMAND ${binding_command}

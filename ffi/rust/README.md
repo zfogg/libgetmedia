@@ -20,7 +20,15 @@ io::copy(&mut stream, &mut io::sink())?;
 
 Dropping a stream cancels it; dropping the client cancels and drains its active
 streams. Private network access is disabled unless explicitly enabled. This
-experimental interface is blocking. HLS supports unencrypted VOD media and
-selected master playlists; DASH supports a single representation from a static
-SegmentList or bounded timeline MPD. Manifest opening blocks, and asynchronous Rust APIs, website
-extraction and track muxing remain to be implemented.
+experimental interface is blocking. HLS supports unencrypted VOD media,
+selected master playlists and live media playlists with a stable initialization
+map and media sequence; DASH supports a single representation from a static
+SegmentList or bounded timeline MPD. Manifest opening blocks. Generic HTML
+discovery is available; site-specific extraction and asynchronous Rust APIs
+remain to be implemented. `open_seekable_stream` implements `Read` and `Seek`
+for direct URLs with a strong ETag and known length. `download_checkpoint_file`
+maintains a resumable checkpoint for such URLs.
+
+For local remuxing and video/audio track merging, build the native SDK with
+`GETMEDIA_ENABLE_FFMPEG=ON` and enable the Rust `ffmpeg` feature. Use
+`remux_file` or `merge_files`; both preserve the output on failure or cancellation.

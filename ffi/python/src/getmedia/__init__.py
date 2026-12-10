@@ -124,3 +124,4 @@ from .stream import (
     Stream,
     StreamError,
 )  # noqa: E402
+from .ffmpeg import merge_files, remux_file  # noqa: E402
