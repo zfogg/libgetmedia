@@ -55,6 +55,7 @@ else:
     ]
     if args.experimental_http:
         inputs.append(root / "include/getmedia/stream.h")
+        inputs.append(root / "include/getmedia/download.h")
     inputs.extend(
         path
         for path in sorted(Path(args.library_dir).iterdir())
