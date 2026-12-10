@@ -74,10 +74,9 @@ static getmedia_stream_status schedule(gm_hls_live *live,
                                      map->range_length != live->map_length))))
     return GETMEDIA_STREAM_UNSUPPORTED;
 
-  size_t skip =
-      live->next_sequence > first ? (size_t)(live->next_sequence - first) : 0;
-  if (skip > media_count)
-    skip = media_count;
+  uint64_t difference =
+      live->next_sequence > first ? live->next_sequence - first : 0;
+  size_t skip = difference > media_count ? media_count : (size_t)difference;
   size_t new_count = media_count - skip;
   getmedia_hls_segment *selected = NULL;
   if (new_count) {

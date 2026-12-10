@@ -13,11 +13,12 @@ second_started = threading.Event()
 live_lock = threading.Lock()
 live_requests = 0
 gap_requests = 0
+stale_requests = 0
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        global live_requests, gap_requests
+        global live_requests, gap_requests, stale_requests
         if self.path.startswith("/range-"):
             if self.path == "/range-ignore":
                 self.send_response(200)
@@ -122,6 +123,26 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 else b"#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXT-X-MEDIA-SEQUENCE:1\n"
                 b"#EXTINF:1,\nlive-one\n"
             )
+        elif self.path == "/hls/stale.m3u8":
+            with live_lock:
+                stale_requests += 1
+                generation = stale_requests
+            if generation == 1:
+                body = (
+                    b"#EXTM3U\n#EXT-X-TARGETDURATION:1\n"
+                    b"#EXT-X-MEDIA-SEQUENCE:4294967295\n#EXTINF:1,\nlive-one\n"
+                )
+            elif generation == 2:
+                body = (
+                    b"#EXTM3U\n#EXT-X-TARGETDURATION:1\n"
+                    b"#EXT-X-MEDIA-SEQUENCE:0\n#EXTINF:1,\nlive-two\n"
+                )
+            else:
+                body = (
+                    b"#EXTM3U\n#EXT-X-TARGETDURATION:1\n"
+                    b"#EXT-X-MEDIA-SEQUENCE:4294967296\n"
+                    b"#EXTINF:1,\nlive-two\n#EXT-X-ENDLIST\n"
+                )
         elif self.path == "/hls/first":
             if not second_started.wait(3):
                 self.send_error(500, "second request did not run concurrently")
