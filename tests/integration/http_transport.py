@@ -13,7 +13,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/slow":
             time.sleep(0.3)
-        body = b"hello media"
+        body = (bytes(range(251)) * 9000) if self.path == "/large" else b"hello media"
         try:
             self.send_response(200)
             self.send_header("Content-Length", str(len(body)))

@@ -25,6 +25,8 @@ int gm_http_get(gm_http *http, const char *url, long timeout_ms,
                 gm_http_write_fn write, gm_http_done_fn done, void *user,
                 gm_http_request **out);
 void gm_http_cancel(gm_http_request *request);
+/* Resume a write callback which returned CURL_WRITEFUNC_PAUSE. */
+int gm_http_resume(gm_http_request *request);
 void gm_http_close(gm_http *http, gm_http_closed_fn closed, void *user);
 
 #endif

@@ -40,6 +40,20 @@ static void cancel_many(void *user) {
     gm_task_cancel(tasks[i]);
 }
 
+typedef struct reader {
+  gm_stream *stream;
+  int result;
+  CURLcode code;
+  size_t count;
+} reader;
+
+static void read_one(void *user) {
+  reader *r = user;
+  char byte;
+  r->result = gm_stream_read(r->stream, &byte, 1, &r->count, &r->code);
+  gm_task_release(r->stream);
+}
+
 int main(int argc, char **argv) {
   CHECK(argc == 3);
   gm_runtime *runtime = NULL;
@@ -66,6 +80,50 @@ int main(int argc, char **argv) {
         !strcmp(two.body, "hello media"));
   CHECK(limited.calls == 1 && limited.code == CURLE_WRITE_ERROR);
   CHECK(cancel.calls == 1 && cancel.code == CURLE_ABORTED_BY_CALLBACK);
+  char large[1024];
+  CHECK(snprintf(large, sizeof(large), "%slarge", argv[1]) <
+        (int)sizeof(large));
+  gm_stream *stream = NULL;
+  CHECK(!gm_runtime_open_stream(runtime, large, 5000, CURL_MAX_WRITE_SIZE,
+                                &stream));
+  /* Leave the reader idle long enough to fill the bounded buffer. Another
+   * request must still complete while this transfer is paused. */
+  uv_sleep(100);
+  result parallel = {0};
+  CHECK(!uv_sem_init(&parallel.sem, 0));
+  gm_task *parallel_task = NULL;
+  CHECK(!gm_runtime_get(runtime, argv[1], 5000, 64, done, &parallel,
+                        &parallel_task));
+  uv_sem_wait(&parallel.sem);
+  CHECK(parallel.calls == 1 && parallel.code == CURLE_OK);
+  gm_task_release(parallel_task);
+  uv_sem_destroy(&parallel.sem);
+  unsigned char chunk[777];
+  size_t total = 0, count = 0;
+  CURLcode stream_error = CURLE_OK;
+  int read_result;
+  while ((read_result = gm_stream_read(stream, chunk, sizeof(chunk), &count,
+                                       &stream_error)) == 0) {
+    CHECK(count > 0 && count <= sizeof(chunk));
+    for (size_t j = 0; j < count; ++j)
+      CHECK(chunk[j] == (unsigned char)((total + j) % 251));
+    total += count;
+  }
+  CHECK(read_result == 1 && stream_error == CURLE_OK && total == 251 * 9000);
+  gm_stream_close(stream);
+  gm_stream *waiting = NULL;
+  CHECK(!gm_runtime_open_stream(runtime, slow, 5000, CURL_MAX_WRITE_SIZE,
+                                &waiting));
+  reader blocked = {0};
+  blocked.stream = waiting;
+  uv_thread_t read_thread;
+  gm_task_retain(waiting);
+  CHECK(!uv_thread_create(&read_thread, read_one, &blocked));
+  uv_sleep(30);
+  gm_stream_close(waiting);
+  CHECK(!uv_thread_join(&read_thread));
+  CHECK(blocked.result == -1 && blocked.code == CURLE_ABORTED_BY_CALLBACK &&
+        !blocked.count);
   gm_task *raced_tasks[32] = {0};
   result raced[32] = {0};
   for (size_t i = 0; i < 32; ++i) {

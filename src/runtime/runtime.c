@@ -17,6 +17,11 @@ struct gm_task {
   size_t length, capacity, max_bytes;
   gm_task_done_fn done;
   void *user;
+  int stream, finished, paused;
+  size_t read_pos, paused_needed;
+  CURLcode stream_result;
+  uv_mutex_t stream_mutex;
+  uv_cond_t stream_cond;
 };
 
 struct gm_runtime {
@@ -50,6 +55,10 @@ void gm_task_release(gm_task *task) {
     gm_runtime *runtime = task->runtime;
     free(task->url);
     free(task->bytes);
+    if (task->stream) {
+      uv_cond_destroy(&task->stream_cond);
+      uv_mutex_destroy(&task->stream_mutex);
+    }
     free(task);
     runtime_release(runtime);
   }
@@ -68,6 +77,26 @@ void gm_task_cancel(gm_task *task) {
 
 static size_t collect(const void *bytes, size_t length, void *user) {
   gm_task *task = user;
+  if (task->stream) {
+    uv_mutex_lock(&task->stream_mutex);
+    if (length > task->capacity - task->length) {
+      task->paused = 1;
+      task->paused_needed = length;
+      uv_mutex_unlock(&task->stream_mutex);
+      return CURL_WRITEFUNC_PAUSE;
+    }
+    size_t write_pos = (task->read_pos + task->length) % task->capacity;
+    size_t first = task->capacity - write_pos;
+    if (first > length)
+      first = length;
+    memcpy(task->bytes + write_pos, bytes, first);
+    if (length > first)
+      memcpy(task->bytes, (const unsigned char *)bytes + first, length - first);
+    task->length += length;
+    uv_cond_signal(&task->stream_cond);
+    uv_mutex_unlock(&task->stream_mutex);
+    return length;
+  }
   if (length > task->max_bytes - task->length)
     return 0;
   size_t needed = task->length + length;
@@ -102,7 +131,15 @@ static void complete(gm_task *task, CURLcode code, long status) {
   if (*p)
     *p = task->next;
   task->request = NULL;
-  task->done(task, code, status, task->bytes, task->length, task->user);
+  if (task->stream) {
+    uv_mutex_lock(&task->stream_mutex);
+    task->stream_result = code;
+    task->finished = 1;
+    uv_cond_broadcast(&task->stream_cond);
+    uv_mutex_unlock(&task->stream_mutex);
+  } else {
+    task->done(task, code, status, task->bytes, task->length, task->user);
+  }
   gm_task_release(task);
 }
 
@@ -136,6 +173,16 @@ static void wake_cb(uv_async_t *wake) {
     if (stopping ||
         atomic_load_explicit(&task->cancelled, memory_order_acquire))
       gm_http_cancel(task->request);
+    else if (task->stream) {
+      uv_mutex_lock(&task->stream_mutex);
+      int resume =
+          task->paused && task->paused_needed <= task->capacity - task->length;
+      if (resume)
+        task->paused = 0;
+      uv_mutex_unlock(&task->stream_mutex);
+      if (resume && gm_http_resume(task->request))
+        gm_http_cancel(task->request);
+    }
     task = next;
   }
   if (stopping) {
@@ -205,12 +252,13 @@ int gm_runtime_create(int allow_private, gm_runtime **out) {
   return 0;
 }
 
-int gm_runtime_get(gm_runtime *runtime, const char *url, long timeout_ms,
-                   size_t max_bytes, gm_task_done_fn done, void *user,
-                   gm_task **out) {
+static int submit(gm_runtime *runtime, const char *url, long timeout_ms,
+                  size_t max_bytes, gm_task_done_fn done, void *user,
+                  int stream, gm_task **out) {
   if (out)
     *out = NULL;
-  if (!runtime || !url || !done || !out || timeout_ms < 0)
+  if (!runtime || !url || (!stream && !done) || !out || timeout_ms < 0 ||
+      (stream && max_bytes < CURL_MAX_WRITE_SIZE))
     return -1;
   size_t len = strlen(url);
   if (len == SIZE_MAX)
@@ -224,6 +272,24 @@ int gm_runtime_get(gm_runtime *runtime, const char *url, long timeout_ms,
     return -1;
   }
   memcpy(task->url, url, len + 1);
+  if (stream) {
+    task->bytes = malloc(max_bytes);
+    if (!task->bytes || uv_mutex_init(&task->stream_mutex)) {
+      free(task->bytes);
+      free(task->url);
+      free(task);
+      return -1;
+    }
+    if (uv_cond_init(&task->stream_cond)) {
+      uv_mutex_destroy(&task->stream_mutex);
+      free(task->bytes);
+      free(task->url);
+      free(task);
+      return -1;
+    }
+    task->stream = 1;
+    task->capacity = max_bytes;
+  }
   atomic_init(&task->refs, 2);
   atomic_init(&task->cancelled, 0);
   atomic_fetch_add_explicit(&runtime->refs, 1, memory_order_relaxed);
@@ -245,6 +311,69 @@ int gm_runtime_get(gm_runtime *runtime, const char *url, long timeout_ms,
   uv_async_send(&runtime->wake);
   uv_mutex_unlock(&runtime->mutex);
   return 0;
+}
+
+int gm_runtime_get(gm_runtime *runtime, const char *url, long timeout_ms,
+                   size_t max_bytes, gm_task_done_fn done, void *user,
+                   gm_task **out) {
+  return submit(runtime, url, timeout_ms, max_bytes, done, user, 0, out);
+}
+
+int gm_runtime_open_stream(gm_runtime *runtime, const char *url,
+                           long timeout_ms, size_t capacity, gm_stream **out) {
+  return submit(runtime, url, timeout_ms, capacity, NULL, NULL, 1, out);
+}
+
+int gm_stream_read(gm_stream *stream, void *buffer, size_t capacity,
+                   size_t *read_count, CURLcode *error) {
+  if (!stream || !stream->stream || !buffer || !capacity || !read_count ||
+      !error)
+    return -1;
+  *read_count = 0;
+  *error = CURLE_OK;
+  uv_thread_t self = uv_thread_self();
+  if (uv_thread_equal(&self, &stream->runtime->thread))
+    return -1;
+  gm_task_retain(stream);
+  uv_mutex_lock(&stream->stream_mutex);
+  while (!stream->length && !stream->finished)
+    uv_cond_wait(&stream->stream_cond, &stream->stream_mutex);
+  if (!stream->length) {
+    *error = stream->stream_result;
+    uv_mutex_unlock(&stream->stream_mutex);
+    int result = *error == CURLE_OK ? 1 : -1;
+    gm_task_release(stream);
+    return result;
+  }
+  size_t count = stream->length < capacity ? stream->length : capacity;
+  size_t first = stream->capacity - stream->read_pos;
+  if (first > count)
+    first = count;
+  memcpy(buffer, stream->bytes + stream->read_pos, first);
+  if (count > first)
+    memcpy((unsigned char *)buffer + first, stream->bytes, count - first);
+  stream->read_pos = (stream->read_pos + count) % stream->capacity;
+  stream->length -= count;
+  int wake = stream->paused &&
+             stream->paused_needed <= stream->capacity - stream->length;
+  uv_mutex_unlock(&stream->stream_mutex);
+  *read_count = count;
+  if (wake) {
+    gm_runtime *runtime = stream->runtime;
+    uv_mutex_lock(&runtime->mutex);
+    if (!runtime->stopping)
+      uv_async_send(&runtime->wake);
+    uv_mutex_unlock(&runtime->mutex);
+  }
+  gm_task_release(stream);
+  return 0;
+}
+
+void gm_stream_close(gm_stream *stream) {
+  if (stream) {
+    gm_task_cancel(stream);
+    gm_task_release(stream);
+  }
 }
 
 int gm_runtime_close(gm_runtime *runtime) {

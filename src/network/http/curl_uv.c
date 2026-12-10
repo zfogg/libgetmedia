@@ -285,6 +285,12 @@ void gm_http_cancel(gm_http_request *request) {
     finish(request, CURLE_ABORTED_BY_CALLBACK);
 }
 
+int gm_http_resume(gm_http_request *request) {
+  return request && curl_easy_pause(request->easy, CURLPAUSE_CONT) == CURLE_OK
+             ? 0
+             : -1;
+}
+
 void gm_http_close(gm_http *http, gm_http_closed_fn closed, void *user) {
   if (!http || http->closing)
     return;
