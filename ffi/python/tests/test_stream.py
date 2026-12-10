@@ -10,6 +10,24 @@ from getmedia import Client, FormatTransport, StreamError, _load_library
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path == "/probe":
+            assert self.headers.get("Range") == "bytes=0-0"
+            self.send_response(206)
+            self.send_header("Content-Range", "bytes 0-0/8")
+            self.send_header("ETag", '"\x80"')
+            self.send_header("Content-Length", "1")
+            self.end_headers()
+            self.wfile.write(b"c")
+            return
+        if self.path == "/resume-opaque":
+            assert self.headers.get("If-Range") == '"\x80"'
+            self.send_response(206)
+            self.send_header("Content-Range", "bytes 3-7/8")
+            self.send_header("ETag", '"\x80"')
+            self.send_header("Content-Length", "5")
+            self.end_headers()
+            self.wfile.write(b"plete")
+            return
         if self.path in ("/resume", "/resume-changed"):
             assert self.headers.get("Range") == "bytes=3-7"
             assert self.headers.get("If-Range") == '"v1"'
@@ -87,6 +105,17 @@ def test_resume_checks_etag_and_preserves_partial(server, tmp_path):
     path = tmp_path / "media"
     path.write_bytes(b"com")
     with Client(allow_private_network=True) as client:
+        metadata = client.probe_download(server + "/probe")
+        assert metadata.total_bytes == 8 and metadata.strong_etag == b'"\x80"'
+        client.resume_file(
+            server + "/resume-opaque",
+            path,
+            path,
+            total_bytes=metadata.total_bytes,
+            strong_etag=metadata.strong_etag,
+        )
+        assert path.read_bytes() == b"complete"
+        path.write_bytes(b"com")
         with pytest.raises(StreamError):
             client.resume_file(
                 server + "/resume-changed",

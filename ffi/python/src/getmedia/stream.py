@@ -43,6 +43,14 @@ class Media:
     formats: tuple[Format, ...]
 
 
+@dataclass(frozen=True)
+class DownloadMetadata:
+    """Strong ETag bytes and size to retain with the associated partial file."""
+
+    total_bytes: int
+    strong_etag: bytes
+
+
 class _Options(ctypes.Structure):
     _fields_ = [
         ("struct_size", ctypes.c_uint32),
@@ -63,6 +71,14 @@ class _DownloadOptions(ctypes.Structure):
         ("representation_id", ctypes.c_char_p),
         ("progress", _Progress),
         ("userdata", ctypes.c_void_p),
+    ]
+
+
+class _DownloadMetadata(ctypes.Structure):
+    _fields_ = [
+        ("struct_size", ctypes.c_uint32),
+        ("total_bytes", ctypes.c_uint64),
+        ("strong_etag", ctypes.c_char * 1025),
     ]
 
 
@@ -138,6 +154,17 @@ def _stream_library() -> ctypes.CDLL:
         lib.getmedia_media_release.restype = None
         lib.getmedia_download_options_init.argtypes = [ctypes.POINTER(_DownloadOptions)]
         lib.getmedia_download_options_init.restype = None
+        lib.getmedia_download_metadata_init.argtypes = [
+            ctypes.POINTER(_DownloadMetadata)
+        ]
+        lib.getmedia_download_metadata_init.restype = None
+        lib.getmedia_download_probe.argtypes = [
+            handle,
+            ctypes.c_char_p,
+            ctypes.c_uint32,
+            ctypes.POINTER(_DownloadMetadata),
+        ]
+        lib.getmedia_download_probe.restype = ctypes.c_int
         lib.getmedia_download_file.argtypes = [
             handle,
             ctypes.c_char_p,
@@ -174,6 +201,27 @@ def _check(status: int) -> None:
 
 class Client:
     """Own a native runtime. Use a context manager or explicitly call close()."""
+
+    def probe_download(self, url: str, *, timeout_ms: int = 0) -> DownloadMetadata:
+        """Discover metadata before creating a partial file and save it with that file."""
+        if not isinstance(url, str) or not url or "\0" in url:
+            raise ValueError("url must be a nonempty string without NUL")
+        if not isinstance(timeout_ms, int) or not 0 <= timeout_ms <= 0xFFFFFFFF:
+            raise ValueError("timeout_ms must be a nonnegative 32-bit integer")
+        metadata = _DownloadMetadata()
+        self._library.getmedia_download_metadata_init(ctypes.byref(metadata))
+        with self._lock:
+            if not self._handle:
+                raise ValueError("client is closed")
+            _check(
+                self._library.getmedia_download_probe(
+                    self._handle,
+                    url.encode("utf-8"),
+                    timeout_ms,
+                    ctypes.byref(metadata),
+                )
+            )
+        return DownloadMetadata(metadata.total_bytes, metadata.strong_etag)
 
     def __init__(self, *, allow_private_network: bool = False) -> None:
         self._library = _stream_library()
@@ -382,7 +430,7 @@ class Client:
         parallelism: int = 4,
         max_segment_bytes: int = 8 * 1024 * 1024,
         progress: Callable[[int], bool] | None = None,
-        _resume: tuple[str, int, str] | None = None,
+        _resume: tuple[str, int, bytes] | None = None,
     ) -> None:
         """Download atomically. progress returns False to cancel.
 
@@ -456,7 +504,7 @@ class Client:
                     partial.encode("utf-8"),
                     output_path.encode("utf-8"),
                     total,
-                    etag.encode("utf-8"),
+                    etag,
                     ctypes.byref(options),
                 )
         if raised:
@@ -470,7 +518,7 @@ class Client:
         output_path: str | os.PathLike[str],
         *,
         total_bytes: int,
-        strong_etag: str,
+        strong_etag: str | bytes,
         timeout_ms: int = 0,
         progress: Callable[[int], bool] | None = None,
     ) -> None:
@@ -487,8 +535,10 @@ class Client:
             or not 0 < total_bytes <= 0xFFFFFFFFFFFFFFFF
         ):
             raise ValueError("total_bytes must be a positive 64-bit integer")
-        if not isinstance(strong_etag, str) or "\0" in strong_etag:
-            raise ValueError("strong_etag must be a string without NUL")
+        if isinstance(strong_etag, str):
+            strong_etag = strong_etag.encode("utf-8")
+        if not isinstance(strong_etag, bytes) or b"\0" in strong_etag:
+            raise ValueError("strong_etag must be bytes or a string without NUL")
         self._download(
             url,
             output_path,

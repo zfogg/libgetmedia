@@ -13,6 +13,26 @@ import (
 func TestDownloadFile(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
+		case "/probe":
+			if r.Header.Get("Range") != "bytes=0-0" {
+				http.Error(w, "bad range", 400)
+				return
+			}
+			w.Header().Set("ETag", "\"\x80\"")
+			w.Header().Set("Content-Range", "bytes 0-0/8")
+			w.WriteHeader(http.StatusPartialContent)
+			_, _ = w.Write([]byte("c"))
+			return
+		case "/resume-opaque":
+			if r.Header.Get("If-Range") != "\"\x80\"" {
+				http.Error(w, "bad validator", 400)
+				return
+			}
+			w.Header().Set("ETag", "\"\x80\"")
+			w.Header().Set("Content-Range", "bytes 3-7/8")
+			w.WriteHeader(http.StatusPartialContent)
+			_, _ = w.Write([]byte("plete"))
+			return
 		case "/resume", "/resume-changed":
 			if r.Header.Get("Range") != "bytes=3-7" || r.Header.Get("If-Range") != `"v1"` {
 				http.Error(w, "bad resume headers", http.StatusBadRequest)
@@ -47,6 +67,20 @@ func TestDownloadFile(t *testing.T) {
 	defer client.Close()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "media")
+	metadata, err := client.ProbeDownload(server.URL+"/probe", 5000)
+	if err != nil || metadata.TotalBytes != 8 || metadata.StrongETag != "\"\x80\"" {
+		t.Fatalf("probe: %#v %v", metadata, err)
+	}
+	if err := os.WriteFile(path, []byte("com"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.ResumeFile(server.URL+"/resume-opaque", path, path, metadata.TotalBytes, metadata.StrongETag, DefaultDownloadOptions()); err != nil {
+		t.Fatal(err)
+	}
+	probed, err := os.ReadFile(path)
+	if err != nil || string(probed) != "complete" {
+		t.Fatalf("probed resume: %q %v", probed, err)
+	}
 	opts := DefaultDownloadOptions()
 	var progress uint64
 	opts.Progress = func(n uint64) bool { progress = n; return true }

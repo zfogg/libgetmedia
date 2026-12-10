@@ -55,6 +55,36 @@ type DownloadOptions struct {
 	Progress         func(uint64) bool
 }
 
+// DownloadMetadata must be retained with the partial file it describes.
+// StrongETag is an opaque byte string including its enclosing quotes.
+type DownloadMetadata struct {
+	TotalBytes uint64
+	StrongETag string
+}
+
+// ProbeDownload discovers resume metadata before a partial file is created.
+// Probing later does not establish the identity of already-downloaded bytes.
+func (c *Client) ProbeDownload(url string, timeoutMS uint32) (DownloadMetadata, error) {
+	if c == nil || url == "" || !utf8.ValidString(url) || strings.IndexByte(url, 0) >= 0 {
+		return DownloadMetadata{}, errors.New("invalid probe URL")
+	}
+	cURL := C.CString(url)
+	defer C.free(unsafe.Pointer(cURL))
+	var raw C.getmedia_download_metadata
+	C.getmedia_download_metadata_init(&raw)
+	c.mu.Lock()
+	if c.handle == nil {
+		c.mu.Unlock()
+		return DownloadMetadata{}, errors.New("client is closed")
+	}
+	status := C.getmedia_download_probe(c.handle, cURL, C.uint32_t(timeoutMS), &raw)
+	c.mu.Unlock()
+	if err := streamError(status); err != nil {
+		return DownloadMetadata{}, err
+	}
+	return DownloadMetadata{TotalBytes: uint64(raw.total_bytes), StrongETag: C.GoString(&raw.strong_etag[0])}, nil
+}
+
 // DefaultDownloadOptions returns the native default transfer settings.
 func DefaultDownloadOptions() DownloadOptions {
 	return DownloadOptions{Parallelism: 4, MaxSegmentBytes: 8 * 1024 * 1024}

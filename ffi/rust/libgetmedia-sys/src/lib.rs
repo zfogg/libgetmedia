@@ -37,6 +37,14 @@ pub struct DownloadOptions {
 }
 
 #[cfg(feature = "experimental-http")]
+#[repr(C)]
+pub struct DownloadMetadata {
+    pub struct_size: u32,
+    pub total_bytes: u64,
+    pub strong_etag: [c_char; 1025],
+}
+
+#[cfg(feature = "experimental-http")]
 extern "C" {
     pub fn getmedia_context_options_init(options: *mut ContextOptions);
     pub fn getmedia_context_create(
@@ -45,6 +53,13 @@ extern "C" {
     ) -> c_int;
     pub fn getmedia_context_close(context: *mut ContextHandle);
     pub fn getmedia_download_options_init(options: *mut DownloadOptions);
+    pub fn getmedia_download_metadata_init(metadata: *mut DownloadMetadata);
+    pub fn getmedia_download_probe(
+        context: *mut ContextHandle,
+        url: *const c_char,
+        timeout_ms: u32,
+        metadata: *mut DownloadMetadata,
+    ) -> c_int;
     pub fn getmedia_download_file(
         context: *mut ContextHandle,
         url: *const c_char,

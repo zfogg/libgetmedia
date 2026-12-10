@@ -118,6 +118,28 @@ fn resume_server(etag: &'static str) -> (String, thread::JoinHandle<()>) {
 }
 
 #[test]
+fn probes_resume_metadata_as_opaque_bytes() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let worker = thread::spawn(move || {
+        let (mut socket, _) = listener.accept().unwrap();
+        let mut request = [0; 4096];
+        let count = socket.read(&mut request).unwrap();
+        assert!(String::from_utf8_lossy(&request[..count])
+            .to_ascii_lowercase()
+            .contains("range: bytes=0-0"));
+        socket.write_all(b"HTTP/1.1 206 Partial Content\r\nContent-Length: 1\r\nContent-Range: bytes 0-0/8\r\nETag: \"\x80\"\r\nConnection: close\r\n\r\nc").unwrap();
+    });
+    let client = Client::new(true).unwrap();
+    let metadata = client
+        .probe_download(&format!("http://{address}/"), 5000)
+        .unwrap();
+    assert_eq!(metadata.total_bytes, 8);
+    assert_eq!(metadata.strong_etag, b"\"\x80\"");
+    worker.join().unwrap();
+}
+
+#[test]
 fn resume_checks_validator_and_preserves_prefix_on_failure() {
     let directory = std::env::temp_dir().join(format!(
         "getmedia-resume-{}-{}",
@@ -146,7 +168,7 @@ fn resume_checks_validator_and_preserves_prefix_on_failure() {
             &output,
             &output,
             8,
-            "\"v1\"",
+            b"\"v1\"",
             &options,
             Some(&mut |n| {
                 last = n;

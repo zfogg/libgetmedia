@@ -12,6 +12,13 @@ impl fmt::Display for StreamError {
 }
 impl Error for StreamError {}
 
+/// Metadata to retain alongside a partial file. ETag bytes include the quotes.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DownloadMetadata {
+    pub total_bytes: u64,
+    pub strong_etag: Vec<u8>,
+}
+
 /// Transport used for an atomic file download.
 #[derive(Clone, Copy, Debug, Default)]
 pub enum DownloadTransport {
@@ -82,6 +89,32 @@ impl Client {
         NonNull::new(handle).map(Self).ok_or(StreamError(6))
     }
 
+    /// Probe a direct URL before creating a partial file. Save the result with
+    /// that file; a later probe cannot establish the identity of old bytes.
+    pub fn probe_download(
+        &self,
+        url: &str,
+        timeout_ms: u32,
+    ) -> Result<DownloadMetadata, StreamError> {
+        let url = CString::new(url).map_err(|_| StreamError(2))?;
+        let mut raw = std::mem::MaybeUninit::<sys::DownloadMetadata>::uninit();
+        unsafe { sys::getmedia_download_metadata_init(raw.as_mut_ptr()) };
+        let mut raw = unsafe { raw.assume_init() };
+        let status = unsafe {
+            sys::getmedia_download_probe(self.0.as_ptr(), url.as_ptr(), timeout_ms, &mut raw)
+        };
+        if status != 0 {
+            return Err(StreamError(status));
+        }
+        let etag = unsafe { std::ffi::CStr::from_ptr(raw.strong_etag.as_ptr()) }
+            .to_bytes()
+            .to_vec();
+        Ok(DownloadMetadata {
+            total_bytes: raw.total_bytes,
+            strong_etag: etag,
+        })
+    }
+
     /// Downloads into a temporary file and atomically replaces `path` on success.
     /// The path must be UTF-8. The optional progress callback runs on this thread;
     /// return false to cancel. A callback panic is resumed after native cleanup.
@@ -104,7 +137,7 @@ impl Client {
         partial: &Path,
         output: &Path,
         total_bytes: u64,
-        strong_etag: &str,
+        strong_etag: impl AsRef<[u8]>,
         options: &DownloadOptions,
         progress: Option<&mut dyn FnMut(u64) -> bool>,
     ) -> Result<(), StreamError> {
@@ -113,7 +146,7 @@ impl Client {
             output,
             options,
             progress,
-            Some((partial, total_bytes, strong_etag)),
+            Some((partial, total_bytes, strong_etag.as_ref())),
         )
     }
 
@@ -123,7 +156,7 @@ impl Client {
         path: &Path,
         options: &DownloadOptions,
         progress: Option<&mut dyn FnMut(u64) -> bool>,
-        resume: Option<(&Path, u64, &str)>,
+        resume: Option<(&Path, u64, &[u8])>,
     ) -> Result<(), StreamError> {
         let url = CString::new(url).map_err(|_| StreamError(2))?;
         let path =
