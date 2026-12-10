@@ -32,8 +32,25 @@ typedef struct getmedia_download_options {
   void *userdata;
 } getmedia_download_options;
 
+/* Metadata suitable for recording alongside a partial direct download. */
+typedef struct getmedia_download_metadata {
+  uint32_t struct_size;
+  uint64_t total_bytes;
+  char strong_etag[1025];
+} getmedia_download_metadata;
+
 GETMEDIA_EXPORT void
 getmedia_download_options_init(getmedia_download_options *options);
+GETMEDIA_EXPORT void
+getmedia_download_metadata_init(getmedia_download_metadata *metadata);
+/* Fetch one byte to discover a strong ETag and complete representation size.
+ * The server must support byte ranges and return both headers. On failure the
+ * output fields are cleared. Capture this before creating the partial file and
+ * retain it with that file; probing again later does not prove old bytes match.
+ * Context close must be serialized with this synchronous call. */
+GETMEDIA_EXPORT getmedia_stream_status getmedia_download_probe(
+    getmedia_context *context, const char *url, uint32_t timeout_ms,
+    getmedia_download_metadata *metadata);
 /* Deliver ordered direct, HLS or DASH bytes to a caller-owned sink without a
  * temporary file. Sink and progress callbacks execute synchronously on the
  * calling thread and must not destroy the context. The caller must serialize

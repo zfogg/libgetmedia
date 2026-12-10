@@ -11,6 +11,24 @@ import threading
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path.startswith("/probe-"):
+            assert self.headers.get("Range") == "bytes=0-0"
+            self.send_response(200 if self.path == "/probe-ignore" else 206)
+            if self.path != "/probe-missing":
+                self.send_header(
+                    "ETag", 'W/"weak"' if self.path == "/probe-weak" else '"version1"'
+                )
+            self.send_header(
+                "Content-Range",
+                "bytes 0-0/*" if self.path == "/probe-unknown" else "bytes 0-0/20",
+            )
+            self.send_header("Content-Length", "1")
+            self.end_headers()
+            try:
+                self.wfile.write(b"d")
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            return
         if self.path.startswith("/resume-"):
             assert self.headers.get("Range") == "bytes=6-19"
             assert self.headers.get("If-Range") == '"version1"'

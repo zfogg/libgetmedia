@@ -31,6 +31,10 @@ int gm_runtime_get(gm_runtime *runtime, const char *url, long timeout_ms,
 int gm_runtime_get_range(gm_runtime *runtime, const char *url, long timeout_ms,
                          size_t max_bytes, uint64_t offset, uint64_t length,
                          gm_task_done_fn done, void *user, gm_task **out);
+/* Probe metadata is borrowed from task and valid while task is held. */
+int gm_runtime_probe(gm_runtime *runtime, const char *url, long timeout_ms,
+                     gm_task_done_fn done, void *user, gm_task **out);
+void gm_task_probe_metadata(gm_task *task, uint64_t *total, const char **etag);
 void gm_task_retain(gm_task *task);
 void gm_task_release(gm_task *task);
 void gm_task_cancel(gm_task *task);

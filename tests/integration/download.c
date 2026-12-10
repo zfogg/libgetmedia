@@ -73,6 +73,22 @@ int main(int argc, char **argv) {
   options.progress = report;
   options.userdata = &p;
   char url[1024];
+  getmedia_download_metadata metadata;
+  getmedia_download_metadata_init(&metadata);
+  CHECK(snprintf(url, sizeof(url), "%sprobe-good", argv[1]) < (int)sizeof(url));
+  CHECK(getmedia_download_probe(context, url, 5000, &metadata) ==
+        GETMEDIA_STREAM_OK);
+  CHECK(metadata.total_bytes == 20 &&
+        !strcmp(metadata.strong_etag, "\"version1\""));
+  const char *bad_probes[] = {"probe-weak", "probe-missing", "probe-ignore",
+                              "probe-unknown"};
+  for (size_t i = 0; i < sizeof(bad_probes) / sizeof(bad_probes[0]); ++i) {
+    CHECK(snprintf(url, sizeof(url), "%s%s", argv[1], bad_probes[i]) <
+          (int)sizeof(url));
+    CHECK(getmedia_download_probe(context, url, 5000, &metadata) ==
+          GETMEDIA_STREAM_UNSUPPORTED);
+    CHECK(!metadata.total_bytes && !metadata.strong_etag[0]);
+  }
   CHECK(snprintf(url, sizeof(url), "%sdirect", argv[1]) < (int)sizeof(url));
   CHECK(put(argv[2], "old"));
   CHECK(getmedia_download_file(context, url, argv[2], &options) ==

@@ -15,6 +15,10 @@ typedef struct gm_http gm_http;
 typedef struct gm_http_request gm_http_request;
 typedef size_t (*gm_http_write_fn)(const void *data, size_t length, void *user);
 typedef void (*gm_http_done_fn)(CURLcode result, long http_status, void *user);
+/* ETag is borrowed and valid only during this callback. */
+typedef void (*gm_http_probe_done_fn)(CURLcode result, long http_status,
+                                      uint64_t total, const char *etag,
+                                      void *user);
 typedef void (*gm_http_closed_fn)(void *user);
 
 /* Returns whether an IPv4/IPv6 destination is globally routable under the
@@ -38,6 +42,10 @@ int gm_http_get_range_validated(gm_http *http, const char *url, long timeout_ms,
                                 gm_http_done_fn done, void *user,
                                 gm_http_request **out);
 int gm_http_strong_etag_valid(const char *etag);
+/* Request the first byte and capture a strong ETag and complete size. */
+int gm_http_probe(gm_http *http, const char *url, long timeout_ms,
+                  gm_http_probe_done_fn done, void *user,
+                  gm_http_request **out);
 void gm_http_cancel(gm_http_request *request);
 /* Resume a write callback which returned CURL_WRITEFUNC_PAUSE. */
 int gm_http_resume(gm_http_request *request);

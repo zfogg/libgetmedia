@@ -18,8 +18,11 @@ struct gm_http_request {
   char *etag;
   gm_http_write_fn write;
   gm_http_done_fn done;
+  gm_http_probe_done_fn probe_done;
   void *user;
   uint64_t range_start, range_length, range_received;
+  uint64_t probe_total;
+  char probe_etag[1025];
   int ranged, range_header, etag_header;
 };
 
@@ -61,6 +64,8 @@ static void finish(gm_http_request *request, CURLcode result) {
   if (result == CURLE_OK && request->ranged &&
       (status != 206 || request->range_header != 1 ||
        (request->etag && request->etag_header != 1) ||
+       (request->probe_done &&
+        (request->etag_header != 1 || !request->probe_total)) ||
        request->range_received != request->range_length))
     result = CURLE_RANGE_ERROR;
   if (result == CURLE_OK && (status < 200 || status >= 300))
@@ -75,9 +80,16 @@ static void finish(gm_http_request *request, CURLcode result) {
   curl_slist_free_all(request->headers);
   free(request->etag);
   gm_http_done_fn callback = request->done;
+  gm_http_probe_done_fn probe_callback = request->probe_done;
+  uint64_t probe_total = request->probe_total;
+  char probe_etag[sizeof(request->probe_etag)];
+  memcpy(probe_etag, request->probe_etag, sizeof(probe_etag));
   void *user = request->user;
   free(request);
-  callback(result, status, user);
+  if (probe_callback)
+    probe_callback(result, status, probe_total, probe_etag, user);
+  else
+    callback(result, status, user);
 }
 
 static void drain(gm_http *http) {
@@ -225,7 +237,8 @@ static size_t header_cb(char *data, size_t size, size_t count, void *user) {
   if (prefix_case(data, length, "http/")) {
     request->range_header = 0;
     request->etag_header = 0;
-  } else if (request->etag && prefix_case(data, length, "etag:")) {
+  } else if ((request->etag || request->probe_done) &&
+             prefix_case(data, length, "etag:")) {
     if (request->etag_header != 0) {
       request->etag_header = -1;
       return length;
@@ -236,11 +249,23 @@ static size_t header_cb(char *data, size_t size, size_t count, void *user) {
     while (end > p && (end[-1] == ' ' || end[-1] == '\t' || end[-1] == '\r' ||
                        end[-1] == '\n'))
       --end;
-    size_t etag_length = strlen(request->etag);
-    request->etag_header = (size_t)(end - p) == etag_length &&
-                                   !memcmp(p, request->etag, etag_length)
-                               ? 1
-                               : -1;
+    size_t etag_length = (size_t)(end - p);
+    if (request->probe_done) {
+      if (etag_length >= sizeof(request->probe_etag) ||
+          memchr(p, '\0', etag_length))
+        request->etag_header = -1;
+      else {
+        memcpy(request->probe_etag, p, etag_length);
+        request->probe_etag[etag_length] = 0;
+        request->etag_header =
+            gm_http_strong_etag_valid(request->probe_etag) ? 1 : -1;
+      }
+    } else {
+      size_t expected = strlen(request->etag);
+      request->etag_header =
+          etag_length == expected && !memcmp(p, request->etag, expected) ? 1
+                                                                         : -1;
+    }
   } else if (prefix_case(data, length, "content-encoding:")) {
     const char *p = data + 17, *end = data + length;
     while (p < end && (*p == ' ' || *p == '\t'))
@@ -263,13 +288,13 @@ static size_t header_cb(char *data, size_t size, size_t count, void *user) {
       return length;
     }
     p += 6;
-    uint64_t first, last, total;
+    uint64_t first, last, total = 0;
     if (!decimal_u64(&p, end, &first) || p == end || *p++ != '-' ||
         !decimal_u64(&p, end, &last) || p == end || *p++ != '/') {
       request->range_header = -1;
       return length;
     }
-    if (p < end && *p == '*' && !request->etag)
+    if (p < end && *p == '*' && !request->etag && !request->probe_done)
       ++p;
     else if (!decimal_u64(&p, end, &total) || total <= last ||
              (request->etag &&
@@ -277,6 +302,8 @@ static size_t header_cb(char *data, size_t size, size_t count, void *user) {
       request->range_header = -1;
       return length;
     }
+    if (request->probe_done)
+      request->probe_total = total;
     while (p < end && (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n'))
       ++p;
     request->range_header =
@@ -378,12 +405,14 @@ int gm_http_strong_etag_valid(const char *etag) {
 
 static int http_get(gm_http *http, const char *url, long timeout_ms, int ranged,
                     uint64_t offset, uint64_t length, const char *etag,
-                    gm_http_write_fn write, gm_http_done_fn done, void *user,
+                    gm_http_write_fn write, gm_http_done_fn done,
+                    gm_http_probe_done_fn probe_done, void *user,
                     gm_http_request **out) {
   if (out)
     *out = NULL;
-  if (!http || http->closing || !url || !write || !done || !out ||
-      timeout_ms < 0 || (ranged && (!length || offset > UINT64_MAX - length)) ||
+  if (!http || http->closing || !url || !write || (!done && !probe_done) ||
+      !out || timeout_ms < 0 ||
+      (ranged && (!length || offset > UINT64_MAX - length)) ||
       (etag && (!ranged || !gm_http_strong_etag_valid(etag))))
     return -1;
   gm_http_request *request = calloc(1, sizeof(*request));
@@ -392,6 +421,7 @@ static int http_get(gm_http *http, const char *url, long timeout_ms, int ranged,
   request->http = http;
   request->write = write;
   request->done = done;
+  request->probe_done = probe_done;
   request->user = user;
   request->ranged = ranged;
   request->range_start = offset;
@@ -463,14 +493,15 @@ fail:
 int gm_http_get(gm_http *http, const char *url, long timeout_ms,
                 gm_http_write_fn write, gm_http_done_fn done, void *user,
                 gm_http_request **out) {
-  return http_get(http, url, timeout_ms, 0, 0, 0, NULL, write, done, user, out);
+  return http_get(http, url, timeout_ms, 0, 0, 0, NULL, write, done, NULL, user,
+                  out);
 }
 
 int gm_http_get_range(gm_http *http, const char *url, long timeout_ms,
                       uint64_t offset, uint64_t length, gm_http_write_fn write,
                       gm_http_done_fn done, void *user, gm_http_request **out) {
   return http_get(http, url, timeout_ms, 1, offset, length, NULL, write, done,
-                  user, out);
+                  NULL, user, out);
 }
 
 int gm_http_get_range_validated(gm_http *http, const char *url, long timeout_ms,
@@ -484,6 +515,24 @@ int gm_http_get_range_validated(gm_http *http, const char *url, long timeout_ms,
     return -1;
   }
   return http_get(http, url, timeout_ms, 1, offset, length, strong_etag, write,
+                  done, NULL, user, out);
+}
+
+static size_t discard_probe(const void *data, size_t length, void *user) {
+  (void)data;
+  (void)user;
+  return length;
+}
+
+int gm_http_probe(gm_http *http, const char *url, long timeout_ms,
+                  gm_http_probe_done_fn done, void *user,
+                  gm_http_request **out) {
+  if (!done) {
+    if (out)
+      *out = NULL;
+    return -1;
+  }
+  return http_get(http, url, timeout_ms, 1, 0, 1, NULL, discard_probe, NULL,
                   done, user, out);
 }
 

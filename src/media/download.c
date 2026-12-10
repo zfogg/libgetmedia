@@ -17,6 +17,94 @@ void getmedia_download_options_init(getmedia_download_options *options) {
   options->max_segment_bytes = 8 * 1024 * 1024;
 }
 
+void getmedia_download_metadata_init(getmedia_download_metadata *metadata) {
+  if (metadata) {
+    memset(metadata, 0, sizeof(*metadata));
+    metadata->struct_size = sizeof(*metadata);
+  }
+}
+
+typedef struct probe_wait {
+  uv_mutex_t mutex;
+  uv_cond_t changed;
+  int finished;
+  CURLcode result;
+  uint64_t total;
+  char etag[1025];
+} probe_wait;
+
+static void probe_complete(gm_task *task, CURLcode result, long http_status,
+                           const unsigned char *bytes, size_t length,
+                           void *user) {
+  (void)http_status;
+  (void)bytes;
+  (void)length;
+  probe_wait *wait = user;
+  uint64_t total = 0;
+  const char *etag = NULL;
+  gm_task_probe_metadata(task, &total, &etag);
+  uv_mutex_lock(&wait->mutex);
+  wait->result = result;
+  wait->total = total;
+  if (etag) {
+    size_t size = strlen(etag);
+    if (size >= sizeof(wait->etag))
+      size = sizeof(wait->etag) - 1;
+    memcpy(wait->etag, etag, size);
+    wait->etag[size] = 0;
+  }
+  wait->finished = 1;
+  uv_cond_signal(&wait->changed);
+  uv_mutex_unlock(&wait->mutex);
+}
+
+getmedia_stream_status
+getmedia_download_probe(getmedia_context *context, const char *url,
+                        uint32_t timeout_ms,
+                        getmedia_download_metadata *metadata) {
+  if (!metadata || metadata->struct_size < sizeof(*metadata))
+    return GETMEDIA_STREAM_INVALID_ARGUMENT;
+  metadata->total_bytes = 0;
+  metadata->strong_etag[0] = 0;
+  if (!context || !url || !*url || (uint64_t)timeout_ms > (uint64_t)LONG_MAX ||
+      gm_runtime_is_loop_thread(context->runtime))
+    return GETMEDIA_STREAM_INVALID_ARGUMENT;
+  probe_wait wait = {0};
+  if (uv_mutex_init(&wait.mutex))
+    return GETMEDIA_STREAM_INTERNAL_ERROR;
+  if (uv_cond_init(&wait.changed)) {
+    uv_mutex_destroy(&wait.mutex);
+    return GETMEDIA_STREAM_INTERNAL_ERROR;
+  }
+  gm_task *task = NULL;
+  if (gm_runtime_probe(context->runtime, url, (long)timeout_ms, probe_complete,
+                       &wait, &task)) {
+    uv_cond_destroy(&wait.changed);
+    uv_mutex_destroy(&wait.mutex);
+    return GETMEDIA_STREAM_INTERNAL_ERROR;
+  }
+  uv_mutex_lock(&wait.mutex);
+  while (!wait.finished)
+    uv_cond_wait(&wait.changed, &wait.mutex);
+  uv_mutex_unlock(&wait.mutex);
+  gm_task_release(task);
+  uv_cond_destroy(&wait.changed);
+  uv_mutex_destroy(&wait.mutex);
+  if (wait.result == CURLE_ABORTED_BY_CALLBACK)
+    return GETMEDIA_STREAM_CANCELLED;
+  if (wait.result == CURLE_OPERATION_TIMEDOUT)
+    return GETMEDIA_STREAM_TIMEOUT;
+  if (wait.result == CURLE_RANGE_ERROR || wait.result == CURLE_WRITE_ERROR)
+    return GETMEDIA_STREAM_UNSUPPORTED;
+  if (wait.result != CURLE_OK)
+    return GETMEDIA_STREAM_NETWORK_ERROR;
+  if (!wait.total || wait.total > INT64_MAX || !wait.etag[0])
+    return GETMEDIA_STREAM_UNSUPPORTED;
+  metadata->total_bytes = wait.total;
+  memcpy(metadata->strong_etag, wait.etag, strlen(wait.etag) + 1);
+  return GETMEDIA_STREAM_OK;
+}
+
 static int valid_options(const getmedia_download_options *options) {
   return options && options->struct_size >= sizeof(*options) &&
          options->transport <= GETMEDIA_FORMAT_DASH &&
