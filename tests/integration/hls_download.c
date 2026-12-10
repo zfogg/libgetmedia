@@ -1,3 +1,4 @@
+#include "../../src/media/dash/manifest.h"
 #include "../../src/media/hls/download.h"
 #include <stdio.h>
 #include <string.h>
@@ -47,6 +48,27 @@ int main(int argc, char **argv) {
                                         &error)) == 0)
     total += count;
   CHECK(status == 1 && error == CURLE_OK && total == 18 &&
+        !memcmp(output, "first-second-third", total));
+  gm_hls_download_close(download);
+
+  const char *mpd =
+      "<MPD "
+      "xmlns='urn:mpeg:dash:schema:mpd:2011'><BaseURL>hls/</"
+      "BaseURL><Period><AdaptationSet><Representation "
+      "id='video'><SegmentList><Initialization sourceURL='first'/><SegmentURL "
+      "media='second'/><SegmentURL "
+      "media='third'/></SegmentList></Representation></AdaptationSet></"
+      "Period></MPD>";
+  CHECK(gm_dash_parse(mpd, strlen(mpd), argv[1], "video", 10, &playlist) ==
+        GETMEDIA_HLS_OK);
+  CHECK(gm_hls_download_create(runtime, argv[1], playlist, 2, 1024, 5000,
+                               &download) == GETMEDIA_HLS_OK);
+  getmedia_hls_playlist_free(playlist);
+  total = 0;
+  while ((status = gm_hls_download_read(download, output + total, 2, &count,
+                                        &error)) == 0)
+    total += count;
+  CHECK(status == 1 && total == 18 &&
         !memcmp(output, "first-second-third", total));
   gm_hls_download_close(download);
 

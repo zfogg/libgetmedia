@@ -4,7 +4,7 @@ The `experimental-http` feature exposes an owned client and a bounded direct
 HTTP stream implementing `std::io::Read`. Build and install the native SDK with
 `GETMEDIA_EXPERIMENTAL_HTTP=ON`, set `GETMEDIA_LIB_DIR` to its library directory,
 and select `GETMEDIA_LINK=shared` or `static`. Static builds also require
-pkg-config metadata for libcurl and libuv.
+pkg-config metadata for libcurl, libuv and libxml2.
 
 ```rust,no_run
 use std::io;

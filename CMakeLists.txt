@@ -59,6 +59,7 @@ if(GETMEDIA_EXPERIMENTAL_HTTP)
   find_package(PkgConfig REQUIRED)
   pkg_check_modules(GETMEDIA_CURL REQUIRED IMPORTED_TARGET libcurl>=7.85.0)
   pkg_check_modules(GETMEDIA_UV REQUIRED IMPORTED_TARGET libuv)
+  pkg_check_modules(GETMEDIA_XML REQUIRED IMPORTED_TARGET libxml-2.0)
 endif()
 set(GETMEDIA_CLI_LINKAGE "auto"
     CACHE STRING "CLI linkage: auto, static, or shared")
@@ -99,10 +100,11 @@ function(getmedia_library target kind exported)
       ${target}
       PRIVATE
         src/network/http/curl_uv.c src/runtime/runtime.c src/media/stream.c
-        src/media/hls/download.c)
+        src/media/hls/download.c src/media/dash/manifest.c)
     target_link_libraries(
       ${target}
-      PRIVATE PkgConfig::GETMEDIA_CURL PkgConfig::GETMEDIA_UV)
+      PRIVATE
+        PkgConfig::GETMEDIA_CURL PkgConfig::GETMEDIA_UV PkgConfig::GETMEDIA_XML)
     if(UNIX)
       target_compile_definitions(${target} PRIVATE _GNU_SOURCE)
     endif()
@@ -260,6 +262,13 @@ if(GETMEDIA_BUILD_TESTS)
   getmedia_configure_target(getmedia-hls-test)
   add_test(NAME hls-playlist COMMAND getmedia-hls-test)
   if(GETMEDIA_EXPERIMENTAL_HTTP)
+    add_executable(getmedia-dash-test tests/unit/dash_manifest.c
+                   src/media/dash/manifest.c src/media/hls/playlist.c)
+    getmedia_configure_target(getmedia-dash-test)
+    target_link_libraries(
+      getmedia-dash-test
+      PRIVATE PkgConfig::GETMEDIA_CURL PkgConfig::GETMEDIA_XML)
+    add_test(NAME dash-manifest COMMAND getmedia-dash-test)
     add_executable(getmedia-http-test tests/integration/http_transport.c
                    src/network/http/curl_uv.c)
     getmedia_configure_target(getmedia-http-test)
@@ -293,13 +302,18 @@ if(GETMEDIA_BUILD_TESTS)
         "$<TARGET_FILE:getmedia-runtime-test>")
     set_tests_properties(managed-runtime PROPERTIES TIMEOUT 30)
     add_executable(
-      getmedia-hls-download-test tests/integration/hls_download.c
-      src/media/hls/playlist.c src/media/hls/download.c src/runtime/runtime.c
+      getmedia-hls-download-test
+      tests/integration/hls_download.c
+      src/media/hls/playlist.c
+      src/media/hls/download.c
+      src/media/dash/manifest.c
+      src/runtime/runtime.c
       src/network/http/curl_uv.c)
     getmedia_configure_target(getmedia-hls-download-test)
     target_link_libraries(
       getmedia-hls-download-test
-      PRIVATE PkgConfig::GETMEDIA_CURL PkgConfig::GETMEDIA_UV)
+      PRIVATE
+        PkgConfig::GETMEDIA_CURL PkgConfig::GETMEDIA_UV PkgConfig::GETMEDIA_XML)
     if(UNIX)
       target_compile_definitions(getmedia-hls-download-test PRIVATE _GNU_SOURCE)
     endif()
@@ -372,7 +386,8 @@ install(
   PATTERN "getmedia" EXCLUDE)
 if(GETMEDIA_EXPERIMENTAL_HTTP)
   install(DIRECTORY include/getmedia DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
-  set(GETMEDIA_PC_PRIVATE_REQUIRES "Requires.private: libcurl >= 7.85.0, libuv")
+  set(GETMEDIA_PC_PRIVATE_REQUIRES
+      "Requires.private: libcurl >= 7.85.0, libuv, libxml-2.0")
 endif()
 install(
   FILES LICENSE NOTICE
