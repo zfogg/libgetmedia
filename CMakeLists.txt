@@ -95,7 +95,9 @@ function(getmedia_library target kind exported)
   add_library(
     ${target} ${kind} src/lib.c src/version.c src/media/hls/playlist.c)
   if(GETMEDIA_EXPERIMENTAL_HTTP)
-    target_sources(${target} PRIVATE src/network/http/curl_uv.c)
+    target_sources(
+      ${target}
+      PRIVATE src/network/http/curl_uv.c src/runtime/runtime.c)
     target_link_libraries(
       ${target}
       PRIVATE PkgConfig::GETMEDIA_CURL PkgConfig::GETMEDIA_UV)
@@ -252,6 +254,22 @@ if(GETMEDIA_BUILD_TESTS)
         "${PROJECT_SOURCE_DIR}/tests/integration/http_transport.py"
         "$<TARGET_FILE:getmedia-http-test>")
     set_tests_properties(http-transport PROPERTIES TIMEOUT 30)
+    add_executable(getmedia-runtime-test tests/integration/managed_runtime.c
+                   src/runtime/runtime.c src/network/http/curl_uv.c)
+    getmedia_configure_target(getmedia-runtime-test)
+    target_link_libraries(
+      getmedia-runtime-test
+      PRIVATE PkgConfig::GETMEDIA_CURL PkgConfig::GETMEDIA_UV)
+    if(UNIX)
+      target_compile_definitions(getmedia-runtime-test PRIVATE _GNU_SOURCE)
+    endif()
+    add_test(
+      NAME managed-runtime
+      COMMAND
+        "${Python3_EXECUTABLE}"
+        "${PROJECT_SOURCE_DIR}/tests/integration/http_transport.py"
+        "$<TARGET_FILE:getmedia-runtime-test>")
+    set_tests_properties(managed-runtime PROPERTIES TIMEOUT 30)
   endif()
   add_executable(libgetmedia-test tests/unit/test.c)
   getmedia_configure_target(libgetmedia-test)
