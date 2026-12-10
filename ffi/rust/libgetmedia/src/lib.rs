@@ -5,7 +5,7 @@ use std::{error::Error, ffi::CStr, fmt, ptr::NonNull};
 #[cfg(feature = "experimental-http")]
 mod stream;
 #[cfg(feature = "experimental-http")]
-pub use stream::{Client, Stream, StreamError};
+pub use stream::{Client, DownloadOptions, DownloadTransport, Stream, StreamError};
 
 /// Status returned by the native library.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

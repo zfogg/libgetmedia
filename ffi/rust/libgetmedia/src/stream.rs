@@ -1,6 +1,6 @@
 //! Experimental direct HTTP streams, backed by the native bounded runtime.
 use libgetmedia_sys as sys;
-use std::{error::Error, ffi::CString, fmt, io, ptr::NonNull};
+use std::{error::Error, ffi::CString, fmt, io, path::Path, ptr::NonNull};
 
 /// Native status returned by the experimental stream API.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -11,6 +11,53 @@ impl fmt::Display for StreamError {
     }
 }
 impl Error for StreamError {}
+
+/// Transport used for an atomic file download.
+#[derive(Clone, Copy, Debug, Default)]
+pub enum DownloadTransport {
+    #[default]
+    Direct,
+    Hls,
+    Dash,
+}
+
+/// Bounded transfer settings. A zero timeout disables the request timeout.
+#[derive(Clone, Debug)]
+pub struct DownloadOptions {
+    pub transport: DownloadTransport,
+    pub timeout_ms: u32,
+    pub parallelism: u32,
+    pub max_segment_bytes: usize,
+    pub representation_id: Option<String>,
+}
+
+impl Default for DownloadOptions {
+    fn default() -> Self {
+        Self {
+            transport: DownloadTransport::Direct,
+            timeout_ms: 0,
+            parallelism: 4,
+            max_segment_bytes: 8 * 1024 * 1024,
+            representation_id: None,
+        }
+    }
+}
+
+struct ProgressState<'a> {
+    callback: &'a mut dyn FnMut(u64) -> bool,
+    panic: Option<Box<dyn std::any::Any + Send>>,
+}
+
+unsafe extern "C" fn report_progress(written: u64, user: *mut std::ffi::c_void) -> i32 {
+    let state = &mut *(user as *mut ProgressState<'_>);
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (state.callback)(written))) {
+        Ok(keep_going) => i32::from(keep_going),
+        Err(payload) => {
+            state.panic = Some(payload);
+            0
+        }
+    }
+}
 
 /// Owns a native runtime. Dropping it cancels and drains active streams.
 pub struct Client(NonNull<sys::ContextHandle>);
@@ -33,6 +80,60 @@ impl Client {
             return Err(StreamError(status));
         }
         NonNull::new(handle).map(Self).ok_or(StreamError(6))
+    }
+
+    /// Downloads into a temporary file and atomically replaces `path` on success.
+    /// The path must be UTF-8. The optional progress callback runs on this thread;
+    /// return false to cancel. A callback panic is resumed after native cleanup.
+    pub fn download_file(
+        &self,
+        url: &str,
+        path: &Path,
+        options: &DownloadOptions,
+        progress: Option<&mut dyn FnMut(u64) -> bool>,
+    ) -> Result<(), StreamError> {
+        let url = CString::new(url).map_err(|_| StreamError(2))?;
+        let path =
+            CString::new(path.to_str().ok_or(StreamError(2))?).map_err(|_| StreamError(2))?;
+        let representation = options
+            .representation_id
+            .as_deref()
+            .map(CString::new)
+            .transpose()
+            .map_err(|_| StreamError(2))?;
+        let mut raw = std::mem::MaybeUninit::<sys::DownloadOptions>::uninit();
+        unsafe { sys::getmedia_download_options_init(raw.as_mut_ptr()) };
+        let mut raw = unsafe { raw.assume_init() };
+        raw.transport = match options.transport {
+            DownloadTransport::Direct => 0,
+            DownloadTransport::Hls => 1,
+            DownloadTransport::Dash => 2,
+        };
+        raw.timeout_ms = options.timeout_ms;
+        raw.parallelism = options.parallelism;
+        raw.max_segment_bytes = options.max_segment_bytes;
+        raw.representation_id = representation
+            .as_ref()
+            .map_or(std::ptr::null(), |s| s.as_ptr());
+        let mut state = progress.map(|callback| ProgressState {
+            callback,
+            panic: None,
+        });
+        if let Some(state) = state.as_mut() {
+            raw.progress = Some(report_progress);
+            raw.userdata = (state as *mut ProgressState<'_>).cast();
+        }
+        let status = unsafe {
+            sys::getmedia_download_file(self.0.as_ptr(), url.as_ptr(), path.as_ptr(), &raw)
+        };
+        if let Some(payload) = state.and_then(|state| state.panic) {
+            std::panic::resume_unwind(payload);
+        }
+        if status == 0 {
+            Ok(())
+        } else {
+            Err(StreamError(status))
+        }
     }
 
     /// Opens a direct HTTP(S) URL. The prefetch budget must be at least 16384

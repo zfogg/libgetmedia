@@ -1,6 +1,6 @@
 #![cfg(feature = "experimental-http")]
 
-use libgetmedia::Client;
+use libgetmedia::{Client, DownloadOptions, DownloadTransport};
 use std::{
     io::{Read, Write},
     net::TcpListener,
@@ -41,6 +41,65 @@ fn reads_bounded_stream_and_closes() {
     drop(stream);
     drop(client);
     server.join().unwrap();
+}
+
+#[test]
+fn atomic_download_reports_progress_and_cleans_up_on_cancel_or_panic() {
+    let directory = std::env::temp_dir().join(format!(
+        "getmedia-rust-download-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir(&directory).unwrap();
+    let output = directory.join("output");
+    let client = Client::new(true).unwrap();
+    let options = DownloadOptions::default();
+    let (url, worker, _started) = server(b"complete".to_vec(), Duration::ZERO);
+    let mut progress = Vec::new();
+    client
+        .download_file(
+            &url,
+            &output,
+            &options,
+            Some(&mut |n| {
+                progress.push(n);
+                true
+            }),
+        )
+        .unwrap();
+    worker.join().unwrap();
+    assert_eq!(std::fs::read(&output).unwrap(), b"complete");
+    assert_eq!(progress.last(), Some(&8));
+
+    let (url, worker, _started) = server(b"replacement".to_vec(), Duration::ZERO);
+    assert_eq!(
+        client
+            .download_file(&url, &output, &options, Some(&mut |_| false))
+            .unwrap_err()
+            .0,
+        3
+    );
+    worker.join().unwrap();
+    assert_eq!(std::fs::read(&output).unwrap(), b"complete");
+
+    let (url, worker, _started) = server(b"replacement".to_vec(), Duration::ZERO);
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _ = client.download_file(
+            &url,
+            &output,
+            &options,
+            Some(&mut |_| panic!("progress panic")),
+        );
+    }));
+    worker.join().unwrap();
+    assert!(result.is_err());
+    assert_eq!(std::fs::read(&output).unwrap(), b"complete");
+    assert_eq!(std::fs::read_dir(&directory).unwrap().count(), 1);
+    std::fs::remove_file(output).unwrap();
+    std::fs::remove_dir(directory).unwrap();
 }
 
 #[test]
@@ -109,4 +168,38 @@ fn reads_hls_and_dash_representations() {
         drop(client);
         server.join().unwrap();
     }
+}
+
+#[test]
+fn downloads_hls_and_dash() {
+    let directory = std::env::temp_dir().join(format!(
+        "getmedia-rust-segments-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir(&directory).unwrap();
+    let path = directory.join("media");
+    let client = Client::new(true).unwrap();
+    for dash in [false, true] {
+        let (url, worker) = segmented_server(dash);
+        let options = DownloadOptions {
+            transport: if dash {
+                DownloadTransport::Dash
+            } else {
+                DownloadTransport::Hls
+            },
+            representation_id: dash.then(|| "video".to_owned()),
+            timeout_ms: 5000,
+            parallelism: 2,
+            max_segment_bytes: 1024,
+        };
+        client.download_file(&url, &path, &options, None).unwrap();
+        worker.join().unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"first-second");
+    }
+    std::fs::remove_file(path).unwrap();
+    std::fs::remove_dir(directory).unwrap();
 }

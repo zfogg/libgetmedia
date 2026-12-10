@@ -24,6 +24,19 @@ pub struct ContextOptions {
 }
 
 #[cfg(feature = "experimental-http")]
+#[repr(C)]
+pub struct DownloadOptions {
+    pub struct_size: u32,
+    pub transport: u32,
+    pub timeout_ms: u32,
+    pub parallelism: u32,
+    pub max_segment_bytes: usize,
+    pub representation_id: *const c_char,
+    pub progress: Option<unsafe extern "C" fn(u64, *mut std::ffi::c_void) -> c_int>,
+    pub userdata: *mut std::ffi::c_void,
+}
+
+#[cfg(feature = "experimental-http")]
 extern "C" {
     pub fn getmedia_context_options_init(options: *mut ContextOptions);
     pub fn getmedia_context_create(
@@ -31,6 +44,13 @@ extern "C" {
         out: *mut *mut ContextHandle,
     ) -> c_int;
     pub fn getmedia_context_close(context: *mut ContextHandle);
+    pub fn getmedia_download_options_init(options: *mut DownloadOptions);
+    pub fn getmedia_download_file(
+        context: *mut ContextHandle,
+        url: *const c_char,
+        path: *const c_char,
+        options: *const DownloadOptions,
+    ) -> c_int;
     pub fn getmedia_stream_open_url(
         context: *mut ContextHandle,
         url: *const c_char,
