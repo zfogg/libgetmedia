@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install hash-pinned CMake, Ninja and uv into the project cache for CI."""
+"""Install pinned CI tools into a fresh temporary virtual environment."""
 
 import os
 from pathlib import Path
@@ -7,6 +7,7 @@ import platform
 import re
 import subprocess
 import sys
+import tempfile
 import venv
 
 root = Path(__file__).resolve().parent.parent
@@ -60,11 +61,17 @@ build_type = os.environ.get("GETMEDIA_SETUP_BUILD_TYPE", "Release")
 if build_type not in {"Debug", "Release", "RelWithDebInfo", "MinSizeRel"}:
     raise SystemExit(f"unsupported build type: {build_type}")
 base = cache_root / build_type
-environment = base / "build" / target / "ci-tools"
+# Virtual environments contain absolute interpreter paths in their launchers.
+# They must not be restored from the relocatable dependency cache. GitHub's
+# RUNNER_TEMP is job-scoped; outside Actions, use the platform temp directory.
+environment = Path(
+    tempfile.mkdtemp(
+        prefix="getmedia-ci-tools-", dir=os.environ.get("RUNNER_TEMP") or None
+    )
+)
 bin_dir = environment / ("Scripts" if os.name == "nt" else "bin")
 python = bin_dir / ("python.exe" if os.name == "nt" else "python")
-if not python.is_file():
-    venv.EnvBuilder(with_pip=True).create(environment)
+venv.EnvBuilder(with_pip=True).create(environment)
 env = os.environ.copy()
 env["PIP_CACHE_DIR"] = str(base / "src" / target / "pip")
 env["PIP_DISABLE_PIP_VERSION_CHECK"] = "1"
