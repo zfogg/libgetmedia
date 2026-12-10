@@ -136,6 +136,13 @@ than mold. With those tools and an sccache supporting `--dtlto`, run
 `make cache-link-check` to verify LLVM IR backend hits during a clean relink.
 This caches link-time compilation, not the final linked binary.
 
+`GETMEDIA_ENABLE_FFMPEG=ON` enables experimental local-file stream-copy
+remuxing through libavformat, libavcodec and libavutil. It currently requires
+`GETMEDIA_EXPERIMENTAL_HTTP=ON`; builds without the option do not link FFmpeg.
+The remux API requires an explicit MP4, Matroska or WebM container and rejects
+unsupported codecs instead of transcoding. The FFmpeg build configuration
+determines the dependency's licensing terms.
+
 Raplace is built once as a host executable in the Release dependency cache,
 including its Cargo download cache. Set `RAPLACE_EXECUTABLE` to an existing
 host binary to skip its Cargo bootstrap; `GETMEDIA_HOST_TARGET_DIR` and

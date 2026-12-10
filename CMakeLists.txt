@@ -55,11 +55,23 @@ option(GETMEDIA_BUILD_BENCHMARKS "Build optional benchmarks" OFF)
 option(GETMEDIA_BUILD_EXAMPLES "Build examples" OFF)
 option(GETMEDIA_BUILD_DOCS "Expose documentation targets" OFF)
 option(GETMEDIA_EXPERIMENTAL_HTTP "Build the internal curl/libuv transport" OFF)
+option(GETMEDIA_ENABLE_FFMPEG "Build optional FFmpeg remuxing support" OFF)
+if(GETMEDIA_ENABLE_FFMPEG AND NOT GETMEDIA_EXPERIMENTAL_HTTP)
+  message(
+    FATAL_ERROR
+      "GETMEDIA_ENABLE_FFMPEG currently requires GETMEDIA_EXPERIMENTAL_HTTP")
+endif()
 if(GETMEDIA_EXPERIMENTAL_HTTP)
   find_package(PkgConfig REQUIRED)
   pkg_check_modules(GETMEDIA_CURL REQUIRED IMPORTED_TARGET libcurl>=7.85.0)
   pkg_check_modules(GETMEDIA_UV REQUIRED IMPORTED_TARGET libuv)
   pkg_check_modules(GETMEDIA_XML REQUIRED IMPORTED_TARGET libxml-2.0)
+  if(GETMEDIA_ENABLE_FFMPEG)
+    pkg_check_modules(
+      GETMEDIA_AV
+      REQUIRED
+      IMPORTED_TARGET libavformat libavcodec libavutil)
+  endif()
 endif()
 set(GETMEDIA_CLI_LINKAGE "auto"
     CACHE STRING "CLI linkage: auto, static, or shared")
@@ -110,6 +122,10 @@ function(getmedia_library target kind exported)
       ${target}
       PRIVATE
         PkgConfig::GETMEDIA_CURL PkgConfig::GETMEDIA_UV PkgConfig::GETMEDIA_XML)
+    if(GETMEDIA_ENABLE_FFMPEG)
+      target_sources(${target} PRIVATE src/media/remux.c)
+      target_link_libraries(${target} PRIVATE PkgConfig::GETMEDIA_AV)
+    endif()
     if(UNIX)
       target_compile_definitions(${target} PRIVATE _GNU_SOURCE)
     endif()
@@ -185,6 +201,9 @@ if(GETMEDIA_BUILD_SHARED)
       getmedia_media_release
       getmedia_download_options_init
       getmedia_download_file)
+    if(GETMEDIA_ENABLE_FFMPEG)
+      list(APPEND getmedia_extra_exports getmedia_remux_file)
+    endif()
   endif()
   cmake_utils_assert_exports(
     check-exports
@@ -367,6 +386,26 @@ if(GETMEDIA_BUILD_TESTS)
         "${PROJECT_SOURCE_DIR}/tests/integration/download.py"
         "$<TARGET_FILE:getmedia-download-test>")
     set_tests_properties(download-file PROPERTIES TIMEOUT 30)
+    if(GETMEDIA_ENABLE_FFMPEG)
+      find_program(GETMEDIA_FFMPEG_EXECUTABLE NAMES ffmpeg)
+      find_program(GETMEDIA_FFPROBE_EXECUTABLE NAMES ffprobe)
+      if(GETMEDIA_FFMPEG_EXECUTABLE AND GETMEDIA_FFPROBE_EXECUTABLE)
+        add_executable(getmedia-remux-test tests/integration/remux.c)
+        getmedia_configure_target(getmedia-remux-test)
+        target_link_libraries(getmedia-remux-test PRIVATE ${default_library})
+        add_test(
+          NAME remux-file
+          COMMAND
+            "${Python3_EXECUTABLE}"
+            "${PROJECT_SOURCE_DIR}/tests/integration/remux.py"
+            "$<TARGET_FILE:getmedia-remux-test>" "${GETMEDIA_FFMPEG_EXECUTABLE}"
+            "${GETMEDIA_FFPROBE_EXECUTABLE}")
+        set_tests_properties(remux-file PROPERTIES TIMEOUT 60)
+      else()
+        message(
+          WARNING "ffmpeg/ffprobe not found; remux fixture test is unavailable")
+      endif()
+    endif()
   endif()
   add_executable(libgetmedia-test tests/unit/test.c)
   getmedia_configure_target(libgetmedia-test)
@@ -415,9 +454,21 @@ install(
   DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
   PATTERN "getmedia" EXCLUDE)
 if(GETMEDIA_EXPERIMENTAL_HTTP)
-  install(DIRECTORY include/getmedia DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+  install(
+    DIRECTORY include/getmedia
+    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+    PATTERN "remux.h" EXCLUDE)
+  if(GETMEDIA_ENABLE_FFMPEG)
+    install(
+      FILES include/getmedia/remux.h
+      DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/getmedia)
+  endif()
   set(GETMEDIA_PC_PRIVATE_REQUIRES
       "Requires.private: libcurl >= 7.85.0, libuv, libxml-2.0")
+  if(GETMEDIA_ENABLE_FFMPEG)
+    string(APPEND GETMEDIA_PC_PRIVATE_REQUIRES
+           ", libavformat, libavcodec, libavutil")
+  endif()
 endif()
 install(
   FILES LICENSE NOTICE
