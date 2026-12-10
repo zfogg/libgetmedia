@@ -108,20 +108,11 @@ void getmedia_stream_close(getmedia_stream *stream) {
   gm_stream_close((gm_stream *)stream);
 }
 
+enum { MAX_PLAYLIST_BYTES = 1024 * 1024, MAX_SEGMENTS = 10000 };
+
 static getmedia_stream_status
-segmented_stream_open(getmedia_context *context, const char *url,
-                      uint32_t timeout_ms, uint32_t parallelism,
-                      size_t max_segment_bytes, const char *representation_id,
-                      int dash, getmedia_hls_stream **out) {
-  enum { MAX_PLAYLIST_BYTES = 1024 * 1024, MAX_SEGMENTS = 10000 };
-  if (!out)
-    return GETMEDIA_STREAM_INVALID_ARGUMENT;
-  *out = NULL;
-  if (!context || !url || !*url || !parallelism || parallelism > 32 ||
-      !max_segment_bytes || max_segment_bytes > SIZE_MAX / parallelism ||
-      (uint64_t)timeout_ms > (uint64_t)LONG_MAX ||
-      gm_runtime_is_loop_thread(context->runtime))
-    return GETMEDIA_STREAM_INVALID_ARGUMENT;
+fetch_manifest(getmedia_context *context, const char *url, uint32_t timeout_ms,
+               unsigned char **output, size_t *size) {
   unsigned char *data = malloc(MAX_PLAYLIST_BYTES + 1);
   if (!data)
     return GETMEDIA_STREAM_INTERNAL_ERROR;
@@ -148,14 +139,72 @@ segmented_stream_open(getmedia_context *context, const char *url,
     free(data);
     return transport_status(error);
   }
+  *output = data;
+  *size = length;
+  return GETMEDIA_STREAM_OK;
+}
+
+static getmedia_stream_status
+segmented_stream_open(getmedia_context *context, const char *url,
+                      uint32_t timeout_ms, uint32_t parallelism,
+                      size_t max_segment_bytes, const char *representation_id,
+                      int dash, getmedia_hls_stream **out) {
+  if (!out)
+    return GETMEDIA_STREAM_INVALID_ARGUMENT;
+  *out = NULL;
+  if (!context || !url || !*url || !parallelism || parallelism > 32 ||
+      !max_segment_bytes || max_segment_bytes > SIZE_MAX / parallelism ||
+      (uint64_t)timeout_ms > (uint64_t)LONG_MAX ||
+      gm_runtime_is_loop_thread(context->runtime))
+    return GETMEDIA_STREAM_INVALID_ARGUMENT;
+  unsigned char *data = NULL;
+  size_t length = 0;
+  getmedia_stream_status fetched =
+      fetch_manifest(context, url, timeout_ms, &data, &length);
+  if (fetched != GETMEDIA_STREAM_OK)
+    return fetched;
+  char *variant_url = NULL;
+  const char *base_url = url;
   getmedia_hls_playlist *playlist = NULL;
   getmedia_hls_status parsed =
       dash ? gm_dash_parse((const char *)data, length, url, representation_id,
                            MAX_SEGMENTS, &playlist)
            : getmedia_hls_parse((const char *)data, length, MAX_SEGMENTS,
                                 &playlist);
+  if (!dash && parsed == GETMEDIA_HLS_UNSUPPORTED) {
+    int is_master = 0;
+    char *variant = NULL;
+    getmedia_hls_status master =
+        gm_hls_select_master((const char *)data, length, &is_master, &variant);
+    if (is_master && master == GETMEDIA_HLS_OK) {
+      CURLU *parsed_url = curl_url();
+      if (!parsed_url || curl_url_set(parsed_url, CURLUPART_URL, url, 0) ||
+          curl_url_set(parsed_url, CURLUPART_URL, variant, 0) ||
+          curl_url_get(parsed_url, CURLUPART_URL, &variant_url, 0)) {
+        curl_url_cleanup(parsed_url);
+        free(variant);
+        free(data);
+        return GETMEDIA_STREAM_INVALID_ARGUMENT;
+      }
+      curl_url_cleanup(parsed_url);
+      free(variant);
+      free(data);
+      data = NULL;
+      base_url = variant_url;
+      fetched = fetch_manifest(context, base_url, timeout_ms, &data, &length);
+      if (fetched != GETMEDIA_STREAM_OK) {
+        curl_free(variant_url);
+        return fetched;
+      }
+      parsed = getmedia_hls_parse((const char *)data, length, MAX_SEGMENTS,
+                                  &playlist);
+    } else if (is_master) {
+      parsed = master;
+    }
+  }
   free(data);
   if (parsed != GETMEDIA_HLS_OK) {
+    curl_free(variant_url);
     if (parsed == GETMEDIA_HLS_UNSUPPORTED)
       return GETMEDIA_STREAM_UNSUPPORTED;
     if (parsed == GETMEDIA_HLS_LIMIT)
@@ -167,11 +216,13 @@ segmented_stream_open(getmedia_context *context, const char *url,
   getmedia_hls_stream *stream = calloc(1, sizeof(*stream));
   if (!stream) {
     getmedia_hls_playlist_free(playlist);
+    curl_free(variant_url);
     return GETMEDIA_STREAM_INTERNAL_ERROR;
   }
-  parsed = gm_hls_download_create(context->runtime, url, playlist, parallelism,
-                                  max_segment_bytes, (long)timeout_ms,
-                                  &stream->download);
+  parsed = gm_hls_download_create(context->runtime, base_url, playlist,
+                                  parallelism, max_segment_bytes,
+                                  (long)timeout_ms, &stream->download);
+  curl_free(variant_url);
   getmedia_hls_playlist_free(playlist);
   if (parsed != GETMEDIA_HLS_OK) {
     free(stream);

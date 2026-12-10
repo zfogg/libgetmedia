@@ -1,5 +1,9 @@
 #include "../../src/media/hls/playlist.h"
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include <assert.h>
+#include <stdlib.h>
 #include <string.h>
 
 static getmedia_hls_status parse(const char *text, size_t max,
@@ -45,5 +49,26 @@ int main(void) {
          !p);
   assert(getmedia_hls_parse("#EXTM3U\0", 8, 2, &p) == GETMEDIA_HLS_INVALID &&
          !p);
+  const char *master =
+      "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=100,CODECS=\"avc1,mp4a\"\nlow."
+      "m3u8\n"
+      "#EXT-X-STREAM-INF:BANDWIDTH=900,AUDIO=\"group\"\nseparate.m3u8\n"
+      "#EXT-X-STREAM-INF:BANDWIDTH=300\nhigh.m3u8\n";
+  int is_master = 0;
+  char *uri = NULL;
+  assert(gm_hls_select_master(master, strlen(master), &is_master, &uri) ==
+         GETMEDIA_HLS_OK);
+  assert(is_master && !strcmp(uri, "high.m3u8"));
+  free(uri);
+  const char *separate =
+      "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO=\"a\"\na.m3u8\n";
+  assert(gm_hls_select_master(separate, strlen(separate), &is_master, &uri) ==
+             GETMEDIA_HLS_UNSUPPORTED &&
+         is_master && !uri);
+  const char *bad =
+      "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=99999999999999999999999\na\n";
+  assert(gm_hls_select_master(bad, strlen(bad), &is_master, &uri) ==
+             GETMEDIA_HLS_INVALID &&
+         is_master && !uri);
   return 0;
 }

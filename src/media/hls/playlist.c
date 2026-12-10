@@ -58,6 +58,126 @@ static int integer(line value, unsigned long long *out) {
   return 1;
 }
 
+static getmedia_hls_status
+master_attributes(line attrs, unsigned long long *bandwidth, int *separate) {
+  size_t i = 0;
+  int have_bandwidth = 0;
+  *separate = 0;
+  while (i < attrs.len) {
+    size_t start = i;
+    while (i < attrs.len && attrs.ptr[i] != '=' && attrs.ptr[i] != ',')
+      ++i;
+    if (i == start || i == attrs.len || attrs.ptr[i] != '=')
+      return GETMEDIA_HLS_INVALID;
+    line name = {attrs.ptr + start, i - start};
+    ++i;
+    start = i;
+    int quoted = i < attrs.len && attrs.ptr[i] == '"';
+    if (quoted) {
+      start = ++i;
+      while (i < attrs.len && attrs.ptr[i] != '"')
+        ++i;
+      if (i == attrs.len)
+        return GETMEDIA_HLS_INVALID;
+    } else {
+      while (i < attrs.len && attrs.ptr[i] != ',')
+        ++i;
+    }
+    line value = {attrs.ptr + start, i - start};
+    if (!value.len)
+      return GETMEDIA_HLS_INVALID;
+    if (quoted)
+      ++i;
+    if (i < attrs.len && attrs.ptr[i] != ',')
+      return GETMEDIA_HLS_INVALID;
+    if (equals(name, "BANDWIDTH")) {
+      if (quoted || have_bandwidth || !integer(value, bandwidth) || !*bandwidth)
+        return GETMEDIA_HLS_INVALID;
+      have_bandwidth = 1;
+    } else if (equals(name, "AUDIO") || equals(name, "VIDEO")) {
+      *separate = 1;
+    }
+    if (i < attrs.len && ++i == attrs.len)
+      return GETMEDIA_HLS_INVALID;
+  }
+  return have_bandwidth ? GETMEDIA_HLS_OK : GETMEDIA_HLS_INVALID;
+}
+
+getmedia_hls_status gm_hls_select_master(const char *data, size_t length,
+                                         int *is_master, char **uri) {
+  if (!is_master || !uri)
+    return GETMEDIA_HLS_INVALID;
+  *is_master = 0;
+  *uri = NULL;
+  if (!data || !length || memchr(data, '\0', length))
+    return GETMEDIA_HLS_INVALID;
+  size_t offset = 0, line_number = 0;
+  unsigned long long bandwidth = 0, best = 0;
+  int pending = 0, separate = 0;
+  char *selected = NULL;
+  getmedia_hls_status status = GETMEDIA_HLS_INVALID;
+  while (offset < length) {
+    size_t start = offset;
+    while (offset < length && data[offset] != '\n')
+      ++offset;
+    line l = {data + start, offset - start};
+    if (offset < length)
+      ++offset;
+    if (l.len && l.ptr[l.len - 1] == '\r')
+      --l.len;
+    if (++line_number == 1) {
+      if (!equals(l, "#EXTM3U"))
+        goto done;
+      continue;
+    }
+    if (!l.len)
+      continue;
+    if (starts(l, "#EXT-X-STREAM-INF:")) {
+      *is_master = 1;
+      if (pending)
+        goto done;
+      size_t prefix = strlen("#EXT-X-STREAM-INF:");
+      line attrs = {l.ptr + prefix, l.len - prefix};
+      if (master_attributes(attrs, &bandwidth, &separate) != GETMEDIA_HLS_OK)
+        goto done;
+      pending = 1;
+    } else if (starts(l, "#EXT-X-SESSION-KEY:") ||
+               starts(l, "#EXT-X-DEFINE:")) {
+      *is_master = 1;
+      status = GETMEDIA_HLS_UNSUPPORTED;
+      goto done;
+    } else if (l.ptr[0] != '#') {
+      if (!pending)
+        goto done;
+      if (!separate && bandwidth > best) {
+        char *next = malloc(l.len + 1);
+        if (!next) {
+          status = GETMEDIA_HLS_NOMEM;
+          goto done;
+        }
+        memcpy(next, l.ptr, l.len);
+        next[l.len] = '\0';
+        free(selected);
+        selected = next;
+        best = bandwidth;
+      }
+      pending = 0;
+    }
+  }
+  if (pending || !*is_master)
+    goto done;
+  if (!selected) {
+    status = GETMEDIA_HLS_UNSUPPORTED;
+    goto done;
+  }
+  *uri = selected;
+  selected = NULL;
+  status = GETMEDIA_HLS_OK;
+done:
+  free(selected);
+  return status;
+}
+
 void getmedia_hls_playlist_free(getmedia_hls_playlist *playlist) {
   if (!playlist)
     return;

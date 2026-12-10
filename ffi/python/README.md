@@ -31,7 +31,8 @@ HTTP redirects are not yet supported. Failures raise `StreamError`, whose
 
 `client.open_hls_stream(playlist_url)` synchronously fetches an unencrypted VOD
 media playlist and returns an ordered stream with bounded parallel segment
-fetching. Live, master, encrypted and discontinuous playlists are unsupported.
+fetching. A master playlist selects its highest-bandwidth variant without
+separate audio/video groups. Live, encrypted and discontinuous playlists are unsupported.
 `client.open_dash_stream(mpd_url, representation_id="video")` opens one
 representation from a static MPD with explicit `SegmentList` URLs. DASH
 templates, ranges, encryption, live MPDs and track muxing are not yet supported.

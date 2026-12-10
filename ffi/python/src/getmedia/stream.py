@@ -140,7 +140,7 @@ class Client:
     ) -> Stream:
         """Fetch a VOD media playlist and open its ordered segment stream.
 
-        This call blocks while the playlist is fetched. Live, encrypted, master,
+        This call blocks while the playlist is fetched. Live, encrypted,
         and discontinuous playlists are not yet supported.
         """
         if not isinstance(url, str) or not url or "\0" in url:

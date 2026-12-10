@@ -34,4 +34,10 @@ getmedia_hls_status getmedia_hls_parse(const char *data, size_t length,
                                        getmedia_hls_playlist **out);
 void getmedia_hls_playlist_free(getmedia_hls_playlist *playlist);
 
+/* Select the highest-bandwidth variant that does not reference separate audio
+ * or video groups. On success *uri is malloc-owned. is_master distinguishes a
+ * non-master playlist from a malformed or unsupported master. */
+getmedia_hls_status gm_hls_select_master(const char *data, size_t length,
+                                         int *is_master, char **uri);
+
 #endif
