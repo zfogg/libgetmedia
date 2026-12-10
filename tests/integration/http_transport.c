@@ -40,10 +40,41 @@ static void closed(void *user) { *(int *)user = 1; }
 
 int main(int argc, char **argv) {
   CHECK(argc == 2);
+  struct sockaddr_in v4;
+  struct sockaddr_in6 v6;
+  CHECK(uv_ip4_addr("8.8.8.8", 80, &v4) == 0 &&
+        gm_http_destination_allowed((struct sockaddr *)&v4));
+  const char *blocked4[] = {"127.0.0.1",       "10.1.2.3",   "100.64.0.1",
+                            "169.254.169.254", "172.31.1.1", "192.168.1.1",
+                            "192.0.2.1",       "198.18.1.1", "224.0.0.1"};
+  for (size_t i = 0; i < sizeof(blocked4) / sizeof(blocked4[0]); ++i) {
+    CHECK(uv_ip4_addr(blocked4[i], 80, &v4) == 0);
+    CHECK(!gm_http_destination_allowed((struct sockaddr *)&v4));
+  }
+  CHECK(uv_ip6_addr("2606:4700:4700::1111", 80, &v6) == 0 &&
+        gm_http_destination_allowed((struct sockaddr *)&v6));
+  const char *blocked6[] = {
+      "::1",         "fe80::1",        "fc00::1", "::ffff:127.0.0.1",
+      "2001:db8::1", "2002:7f00:1::1", "2001::1"};
+  for (size_t i = 0; i < sizeof(blocked6) / sizeof(blocked6[0]); ++i) {
+    CHECK(uv_ip6_addr(blocked6[i], 80, &v6) == 0);
+    CHECK(!gm_http_destination_allowed((struct sockaddr *)&v6));
+  }
   uv_loop_t loop;
   CHECK(uv_loop_init(&loop) == 0);
   gm_http *http = NULL;
-  CHECK(gm_http_create(&loop, &http) == 0);
+  CHECK(gm_http_create(&loop, 0, &http) == 0);
+  result blocked = {0};
+  gm_http_request *blocked_request = NULL;
+  CHECK(gm_http_get(http, argv[1], 5000, collect, done, &blocked,
+                    &blocked_request) == 0);
+  uv_run(&loop, UV_RUN_DEFAULT);
+  CHECK(blocked.calls == 1 && blocked.code != CURLE_OK && blocked.length == 0);
+  int policy_closed = 0;
+  gm_http_close(http, closed, &policy_closed);
+  uv_run(&loop, UV_RUN_DEFAULT);
+  CHECK(policy_closed);
+  CHECK(gm_http_create(&loop, 1, &http) == 0);
   result one = {0}, two = {0}, cancelled = {0};
   gm_http_request *a = NULL, *b = NULL, *c = NULL;
   CHECK(gm_http_get(http, argv[1], 5000, collect, done, &one, &a) == 0);

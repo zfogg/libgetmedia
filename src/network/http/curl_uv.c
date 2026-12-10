@@ -1,6 +1,7 @@
 #include "curl_uv.h"
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 
 typedef struct gm_poll {
   uv_poll_t handle;
@@ -24,6 +25,7 @@ struct gm_http {
   gm_http_request *requests;
   size_t handles;
   int closing;
+  int allow_private;
   gm_http_closed_fn closed;
   void *closed_user;
 };
@@ -158,7 +160,51 @@ static size_t write_cb(char *data, size_t size, size_t count, void *user) {
   return request->write(data, length, request->user);
 }
 
-int gm_http_create(uv_loop_t *loop, gm_http **out) {
+int gm_http_destination_allowed(const struct sockaddr *address) {
+  if (!address)
+    return 0;
+  if (address->sa_family == AF_INET) {
+    const struct sockaddr_in *in = (const struct sockaddr_in *)address;
+    const unsigned char *b = (const unsigned char *)&in->sin_addr;
+    if (b[0] == 0 || b[0] == 10 || b[0] == 127 || b[0] >= 224 ||
+        (b[0] == 100 && b[1] >= 64 && b[1] <= 127) ||
+        (b[0] == 169 && b[1] == 254) ||
+        (b[0] == 172 && b[1] >= 16 && b[1] <= 31) ||
+        (b[0] == 192 && b[1] == 0) || (b[0] == 192 && b[1] == 168) ||
+        (b[0] == 192 && b[1] == 88 && b[2] == 99) ||
+        (b[0] == 198 && (b[1] == 18 || b[1] == 19)) ||
+        (b[0] == 198 && b[1] == 51 && b[2] == 100) ||
+        (b[0] == 203 && b[1] == 0 && b[2] == 113))
+      return 0;
+    return 1;
+  }
+  if (address->sa_family == AF_INET6) {
+    const struct sockaddr_in6 *in = (const struct sockaddr_in6 *)address;
+    const unsigned char *b = (const unsigned char *)&in->sin6_addr;
+    /* Restrict to global unicast and exclude protocol-assignment, 6to4,
+     * documentation and other tunnelling ranges. IPv4-mapped addresses are
+     * denied by the global-unicast check. */
+    if ((b[0] & 0xe0) != 0x20 ||
+        (b[0] == 0x20 && b[1] == 0x01 && b[2] < 0x02) ||
+        (b[0] == 0x20 && b[1] == 0x01 && b[2] == 0x0d && b[3] == 0xb8) ||
+        (b[0] == 0x20 && b[1] == 0x02) || (b[0] == 0x3f && b[1] == 0xff))
+      return 0;
+    return 1;
+  }
+  return 0;
+}
+
+static curl_socket_t open_socket(void *user, curlsocktype purpose,
+                                 struct curl_sockaddr *address) {
+  gm_http_request *request = user;
+  if (purpose != CURLSOCKTYPE_IPCXN ||
+      (!request->http->allow_private &&
+       !gm_http_destination_allowed(&address->addr)))
+    return CURL_SOCKET_BAD;
+  return socket(address->family, address->socktype, address->protocol);
+}
+
+int gm_http_create(uv_loop_t *loop, int allow_private, gm_http **out) {
   if (!loop || !out)
     return -1;
   *out = NULL;
@@ -169,6 +215,7 @@ int gm_http_create(uv_loop_t *loop, gm_http **out) {
   if (!http)
     return -1;
   http->loop = loop;
+  http->allow_private = allow_private != 0;
   http->multi = curl_multi_init();
   if (!http->multi ||
       curl_multi_setopt(http->multi, CURLMOPT_SOCKETFUNCTION, socket_cb) ||
@@ -208,6 +255,10 @@ int gm_http_get(gm_http *http, const char *url, long timeout_ms,
   if (curl_easy_setopt(request->easy, CURLOPT_URL, url) ||
       curl_easy_setopt(request->easy, CURLOPT_PROTOCOLS_STR, "http,https") ||
       curl_easy_setopt(request->easy, CURLOPT_FOLLOWLOCATION, 0L) ||
+      curl_easy_setopt(request->easy, CURLOPT_PROXY, "") ||
+      curl_easy_setopt(request->easy, CURLOPT_OPENSOCKETFUNCTION,
+                       open_socket) ||
+      curl_easy_setopt(request->easy, CURLOPT_OPENSOCKETDATA, request) ||
       curl_easy_setopt(request->easy, CURLOPT_NOSIGNAL, 1L) ||
       curl_easy_setopt(request->easy, CURLOPT_TIMEOUT_MS, timeout_ms) ||
       curl_easy_setopt(request->easy, CURLOPT_WRITEFUNCTION, write_cb) ||
