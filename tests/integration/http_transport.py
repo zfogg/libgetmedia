@@ -19,6 +19,26 @@ stale_requests = 0
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         global live_requests, gap_requests, stale_requests
+        if self.path.startswith("/validated-"):
+            assert self.headers.get("Range") == "bytes=6-10"
+            assert self.headers.get("If-Range") == '"version1"'
+            self.send_response(200 if self.path == "/validated-ignore" else 206)
+            self.send_header("Content-Length", "5")
+            if self.path != "/validated-noetag":
+                self.send_header(
+                    "ETag",
+                    '"other"' if self.path == "/validated-changed" else '"version1"',
+                )
+            self.send_header(
+                "Content-Range",
+                "bytes 6-10/12" if self.path == "/validated-total" else "bytes 6-10/11",
+            )
+            self.end_headers()
+            try:
+                self.wfile.write(b"media")
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            return
         if self.path.startswith("/range-"):
             if self.path == "/range-ignore":
                 self.send_response(200)

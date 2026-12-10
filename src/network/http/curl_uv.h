@@ -30,6 +30,14 @@ int gm_http_get(gm_http *http, const char *url, long timeout_ms,
 int gm_http_get_range(gm_http *http, const char *url, long timeout_ms,
                       uint64_t offset, uint64_t length, gm_http_write_fn write,
                       gm_http_done_fn done, void *user, gm_http_request **out);
+/* Additionally require the same strong ETag and a total equal to offset +
+ * length; sends If-Range so changed resources cannot be appended silently. */
+int gm_http_get_range_validated(gm_http *http, const char *url, long timeout_ms,
+                                uint64_t offset, uint64_t length,
+                                const char *strong_etag, gm_http_write_fn write,
+                                gm_http_done_fn done, void *user,
+                                gm_http_request **out);
+int gm_http_strong_etag_valid(const char *etag);
 void gm_http_cancel(gm_http_request *request);
 /* Resume a write callback which returned CURL_WRITEFUNC_PAUSE. */
 int gm_http_resume(gm_http_request *request);

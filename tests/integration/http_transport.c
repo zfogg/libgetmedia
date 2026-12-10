@@ -116,6 +116,28 @@ int main(int argc, char **argv) {
   gm_http_request *invalid_request = NULL;
   CHECK(gm_http_get_range(http, argv[1], 5000, UINT64_MAX, 2, collect, done,
                           &invalid_range, &invalid_request) != 0);
+  CHECK(!gm_http_strong_etag_valid("W/\"weak\"") &&
+        !gm_http_strong_etag_valid("\"bad\r\nheader\"") &&
+        gm_http_strong_etag_valid("\"version1\""));
+  const char *validated_paths[] = {"validated-good", "validated-changed",
+                                   "validated-noetag", "validated-ignore",
+                                   "validated-total"};
+  for (size_t i = 0; i < sizeof(validated_paths) / sizeof(validated_paths[0]);
+       ++i) {
+    char url[1024];
+    CHECK(snprintf(url, sizeof(url), "%s%s", argv[1], validated_paths[i]) <
+          (int)sizeof(url));
+    result response = {0};
+    gm_http_request *request = NULL;
+    CHECK(gm_http_get_range_validated(http, url, 5000, 6, 5, "\"version1\"",
+                                      collect, done, &response, &request) == 0);
+    uv_run(&loop, UV_RUN_DEFAULT);
+    CHECK(response.calls == 1);
+    if (i == 0)
+      CHECK(response.code == CURLE_OK && !strcmp(response.body, "media"));
+    else
+      CHECK(response.code != CURLE_OK && response.length == 0);
+  }
   char slow_url[1024];
   CHECK(snprintf(slow_url, sizeof(slow_url), "%sslow", argv[1]) <
         (int)sizeof(slow_url));

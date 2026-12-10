@@ -11,6 +11,22 @@ import threading
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path.startswith("/resume-"):
+            assert self.headers.get("Range") == "bytes=6-19"
+            assert self.headers.get("If-Range") == '"version1"'
+            self.send_response(200 if self.path == "/resume-ignore" else 206)
+            self.send_header(
+                "ETag", '"changed"' if self.path == "/resume-changed" else '"version1"'
+            )
+            self.send_header("Content-Range", "bytes 6-19/20")
+            body = b" media" if self.path == "/resume-short" else b" media payload"
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            try:
+                self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            return
         if self.path == "/blob":
             payload = b"first-second-third"
             try:

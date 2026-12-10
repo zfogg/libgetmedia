@@ -78,6 +78,37 @@ int main(int argc, char **argv) {
   CHECK(getmedia_download_file(context, url, argv[2], &options) ==
         GETMEDIA_STREAM_OK);
   CHECK(equals(argv[2], "direct media payload") && p.calls && p.last == 20);
+  CHECK(snprintf(url, sizeof(url), "%sresume-good", argv[1]) <
+        (int)sizeof(url));
+  CHECK(put(argv[2], "direct"));
+  p = (progress){0};
+  CHECK(getmedia_download_resume_file(context, url, argv[2], argv[2], 20,
+                                      "\"version1\"",
+                                      &options) == GETMEDIA_STREAM_OK);
+  CHECK(equals(argv[2], "direct media payload") && p.calls && p.last == 20);
+  const char *bad_resume[] = {"resume-changed", "resume-ignore",
+                              "resume-short"};
+  for (size_t i = 0; i < sizeof(bad_resume) / sizeof(bad_resume[0]); ++i) {
+    CHECK(snprintf(url, sizeof(url), "%s%s", argv[1], bad_resume[i]) <
+          (int)sizeof(url));
+    CHECK(put(argv[2], "direct"));
+    p = (progress){0};
+    CHECK(getmedia_download_resume_file(context, url, argv[2], argv[2], 20,
+                                        "\"version1\"", &options) ==
+          GETMEDIA_STREAM_NETWORK_ERROR);
+    CHECK(equals(argv[2], "direct"));
+  }
+  CHECK(snprintf(url, sizeof(url), "%sresume-good", argv[1]) <
+        (int)sizeof(url));
+  p = (progress){.cancel = 1};
+  CHECK(getmedia_download_resume_file(context, url, argv[2], argv[2], 20,
+                                      "\"version1\"",
+                                      &options) == GETMEDIA_STREAM_CANCELLED);
+  CHECK(equals(argv[2], "direct"));
+  CHECK(getmedia_download_resume_file(context, url, argv[2], argv[2], 20,
+                                      "W/\"weak\"", &options) ==
+        GETMEDIA_STREAM_INVALID_ARGUMENT);
+  CHECK(snprintf(url, sizeof(url), "%sdirect", argv[1]) < (int)sizeof(url));
   sink_buffer sink = {0};
   p = (progress){0};
   CHECK(getmedia_download_to_sink(context, url, &options, collect, &sink) ==

@@ -12,6 +12,7 @@ struct gm_task {
   gm_runtime *runtime;
   gm_http_request *request;
   char *url;
+  char *etag;
   long timeout_ms;
   uint64_t range_offset, range_length;
   int ranged;
@@ -72,6 +73,7 @@ void gm_task_release(gm_task *task) {
       atomic_fetch_sub_explicit(&task->refs, 1, memory_order_acq_rel) == 1) {
     gm_runtime *runtime = task->runtime;
     free(task->url);
+    free(task->etag);
     free(task->bytes);
     if (task->stream) {
       uv_cond_destroy(&task->stream_cond);
@@ -180,7 +182,12 @@ static void wake_cb(uv_async_t *wake) {
     if (stopping ||
         atomic_load_explicit(&task->cancelled, memory_order_acquire)) {
       complete(task, CURLE_ABORTED_BY_CALLBACK, 0);
-    } else if (task->ranged
+    } else if (task->etag
+                   ? gm_http_get_range_validated(
+                         runtime->http, task->url, task->timeout_ms,
+                         task->range_offset, task->range_length, task->etag,
+                         collect, transport_done, task, &task->request)
+               : task->ranged
                    ? gm_http_get_range(runtime->http, task->url,
                                        task->timeout_ms, task->range_offset,
                                        task->range_length, collect,
@@ -279,13 +286,14 @@ int gm_runtime_create(int allow_private, gm_runtime **out) {
 static int submit(gm_runtime *runtime, const char *url, long timeout_ms,
                   size_t max_bytes, gm_task_done_fn done, void *user,
                   int stream, int ranged, uint64_t offset, uint64_t length,
-                  gm_task **out) {
+                  const char *etag, gm_task **out) {
   if (out)
     *out = NULL;
   if (!runtime || !url || (!stream && !done) || !out || timeout_ms < 0 ||
       (stream && max_bytes < CURL_MAX_WRITE_SIZE) ||
-      (ranged &&
-       (!length || offset > UINT64_MAX - length || length > max_bytes)))
+      (ranged && (!length || offset > UINT64_MAX - length ||
+                  (!stream && length > max_bytes))) ||
+      (etag && (!ranged || !gm_http_strong_etag_valid(etag))))
     return -1;
   size_t len = strlen(url);
   if (len == SIZE_MAX)
@@ -299,11 +307,22 @@ static int submit(gm_runtime *runtime, const char *url, long timeout_ms,
     return -1;
   }
   memcpy(task->url, url, len + 1);
+  if (etag) {
+    size_t etag_length = strlen(etag);
+    task->etag = malloc(etag_length + 1);
+    if (!task->etag) {
+      free(task->url);
+      free(task);
+      return -1;
+    }
+    memcpy(task->etag, etag, etag_length + 1);
+  }
   if (stream) {
     task->bytes = malloc(max_bytes);
     if (!task->bytes || uv_mutex_init(&task->stream_mutex)) {
       free(task->bytes);
       free(task->url);
+      free(task->etag);
       free(task);
       return -1;
     }
@@ -311,6 +330,7 @@ static int submit(gm_runtime *runtime, const char *url, long timeout_ms,
       uv_mutex_destroy(&task->stream_mutex);
       free(task->bytes);
       free(task->url);
+      free(task->etag);
       free(task);
       return -1;
     }
@@ -347,20 +367,33 @@ int gm_runtime_get(gm_runtime *runtime, const char *url, long timeout_ms,
                    size_t max_bytes, gm_task_done_fn done, void *user,
                    gm_task **out) {
   return submit(runtime, url, timeout_ms, max_bytes, done, user, 0, 0, 0, 0,
-                out);
+                NULL, out);
 }
 
 int gm_runtime_get_range(gm_runtime *runtime, const char *url, long timeout_ms,
                          size_t max_bytes, uint64_t offset, uint64_t length,
                          gm_task_done_fn done, void *user, gm_task **out) {
   return submit(runtime, url, timeout_ms, max_bytes, done, user, 0, 1, offset,
-                length, out);
+                length, NULL, out);
 }
 
 int gm_runtime_open_stream(gm_runtime *runtime, const char *url,
                            long timeout_ms, size_t capacity, gm_stream **out) {
   return submit(runtime, url, timeout_ms, capacity, NULL, NULL, 1, 0, 0, 0,
-                out);
+                NULL, out);
+}
+
+int gm_runtime_open_validated_range(gm_runtime *runtime, const char *url,
+                                    long timeout_ms, size_t capacity,
+                                    uint64_t offset, uint64_t length,
+                                    const char *strong_etag, gm_stream **out) {
+  if (!strong_etag) {
+    if (out)
+      *out = NULL;
+    return -1;
+  }
+  return submit(runtime, url, timeout_ms, capacity, NULL, NULL, 1, 1, offset,
+                length, strong_etag, out);
 }
 
 int gm_stream_read(gm_stream *stream, void *buffer, size_t capacity,

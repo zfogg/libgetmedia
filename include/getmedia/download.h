@@ -48,9 +48,22 @@ getmedia_download_to_sink(getmedia_context *context, const char *url,
  * success. Errors and callback cancellation remove the partial file and leave
  * any existing destination intact. A context close must be serialized with
  * opening the operation; callbacks must not destroy the context. HTTP
- * resume, muxing and transcoding are not implemented. */
+ * This entry point does not resume, mux or transcode. */
 GETMEDIA_EXPORT getmedia_stream_status getmedia_download_file(
     getmedia_context *context, const char *url, const char *path,
+    const getmedia_download_options *options);
+
+/* Resume a direct HTTP(S) download from a caller-owned partial file. The caller
+ * must supply the complete representation length and its strong ETag, and must
+ * ensure the partial bytes came from that exact representation and remain
+ * unchanged during the call. Weak ETags are rejected. The server must return
+ * the same ETag and a matching complete Content-Range. The partial file is
+ * never modified; output is replaced atomically only on success. The two paths
+ * may be the same. Progress counts the partial prefix plus newly written bytes.
+ * Only GETMEDIA_FORMAT_DIRECT is supported. */
+GETMEDIA_EXPORT getmedia_stream_status getmedia_download_resume_file(
+    getmedia_context *context, const char *url, const char *partial_path,
+    const char *output_path, uint64_t total_bytes, const char *strong_etag,
     const getmedia_download_options *options);
 
 #ifdef __cplusplus

@@ -41,6 +41,10 @@ void gm_task_cancel(gm_task *task);
  * pending reads and releases its caller's reference. */
 int gm_runtime_open_stream(gm_runtime *runtime, const char *url,
                            long timeout_ms, size_t capacity, gm_stream **out);
+int gm_runtime_open_validated_range(gm_runtime *runtime, const char *url,
+                                    long timeout_ms, size_t capacity,
+                                    uint64_t offset, uint64_t length,
+                                    const char *strong_etag, gm_stream **out);
 /* Returns 0 for bytes, 1 for EOF, -1 for error. Bytes can be returned before
  * a later error; on error *error receives the transport status. */
 int gm_stream_read(gm_stream *stream, void *buffer, size_t capacity,
