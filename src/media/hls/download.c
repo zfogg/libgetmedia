@@ -10,6 +10,7 @@ typedef struct segment {
   gm_task *task;
   const unsigned char *bytes;
   size_t length;
+  uint64_t range_offset, range_length;
   CURLcode result;
   int done;
 } segment;
@@ -48,9 +49,14 @@ static void fill_window(gm_hls_download *download) {
          download->next - download->current < download->parallelism) {
     segment *entry = &download->segments[download->next++];
     ++download->active;
-    if (gm_runtime_get(download->runtime, entry->url, download->timeout_ms,
-                       download->max_segment_bytes, segment_done, entry,
-                       &entry->task)) {
+    if (entry->range_length
+            ? gm_runtime_get_range(
+                  download->runtime, entry->url, download->timeout_ms,
+                  download->max_segment_bytes, entry->range_offset,
+                  entry->range_length, segment_done, entry, &entry->task)
+            : gm_runtime_get(download->runtime, entry->url,
+                             download->timeout_ms, download->max_segment_bytes,
+                             segment_done, entry, &entry->task)) {
       --download->active;
       entry->result = CURLE_FAILED_INIT;
       entry->done = 1;
@@ -77,6 +83,8 @@ gm_hls_download_create(gm_runtime *runtime, const char *playlist_url,
   for (size_t i = 0; i < playlist->count; ++i)
     if (playlist->segments[i].discontinuity)
       return GETMEDIA_HLS_UNSUPPORTED;
+    else if (playlist->segments[i].range_length > max_segment_bytes)
+      return GETMEDIA_HLS_LIMIT;
   gm_hls_download *d = calloc(1, sizeof(*d));
   if (!d)
     return GETMEDIA_HLS_NOMEM;
@@ -116,6 +124,8 @@ gm_hls_download_create(gm_runtime *runtime, const char *playlist_url,
       return GETMEDIA_HLS_INVALID;
     }
     d->segments[i].owner = d;
+    d->segments[i].range_offset = playlist->segments[i].range_offset;
+    d->segments[i].range_length = playlist->segments[i].range_length;
   }
   uv_mutex_lock(&d->mutex);
   fill_window(d);

@@ -61,7 +61,9 @@ static int integer(line value, unsigned long long *out) {
 static getmedia_hls_status append_segment(getmedia_hls_playlist *playlist,
                                           size_t *capacity, size_t maximum,
                                           line uri, double duration,
-                                          unsigned discontinuity) {
+                                          unsigned discontinuity,
+                                          uint64_t offset, uint64_t length,
+                                          int initialization) {
   if (playlist->count == maximum)
     return GETMEDIA_HLS_LIMIT;
   if (playlist->count == *capacity) {
@@ -85,8 +87,33 @@ static getmedia_hls_status append_segment(getmedia_hls_playlist *playlist,
   memcpy(copy, uri.ptr, uri.len);
   copy[uri.len] = '\0';
   playlist->segments[playlist->count++] =
-      (getmedia_hls_segment){copy, duration, discontinuity};
+      (getmedia_hls_segment){.uri = copy,
+                             .duration = duration,
+                             .discontinuity = discontinuity,
+                             .initialization = initialization,
+                             .range_offset = offset,
+                             .range_length = length};
   return GETMEDIA_HLS_OK;
+}
+
+static int byte_range(line value, uint64_t *length, uint64_t *offset,
+                      int *explicit_offset) {
+  const char *at = memchr(value.ptr, '@', value.len);
+  line size = {value.ptr, at ? (size_t)(at - value.ptr) : value.len};
+  unsigned long long n, start = 0;
+  if (!integer(size, &n) || !n)
+    return 0;
+  *explicit_offset = at != NULL;
+  if (at) {
+    line position = {at + 1, value.len - (size_t)(at + 1 - value.ptr)};
+    if (!integer(position, &start))
+      return 0;
+  }
+  if (start > UINT64_MAX - n)
+    return 0;
+  *length = (uint64_t)n;
+  *offset = (uint64_t)start;
+  return 1;
 }
 
 static getmedia_hls_status
@@ -234,6 +261,8 @@ getmedia_hls_status getmedia_hls_parse(const char *data, size_t length,
   double duration = 0;
   int pending = 0, sequence_seen = 0, target_seen = 0, ended = 0;
   int media_seen = 0;
+  int range_pending = 0, range_explicit = 0;
+  uint64_t range_length = 0, range_offset = 0;
   unsigned discontinuity = 0;
   while (offset < length) {
     size_t start = offset;
@@ -284,25 +313,40 @@ getmedia_hls_status getmedia_hls_parse(const char *data, size_t length,
       if (pending)
         goto fail;
       p->end_list = ended = 1;
+    } else if (starts(l, "#EXT-X-BYTERANGE:")) {
+      line value = {l.ptr + 17, l.len - 17};
+      if (range_pending ||
+          !byte_range(value, &range_length, &range_offset, &range_explicit))
+        goto fail;
+      range_pending = 1;
     } else if (starts(l, "#EXT-X-MAP:")) {
       line attrs = {l.ptr + 11, l.len - 11};
-      if (pending || !starts(attrs, "URI=\"") || attrs.len < 7)
+      if (pending || range_pending || !starts(attrs, "URI=\"") || attrs.len < 7)
         goto fail;
       const char *end = memchr(attrs.ptr + 5, '"', attrs.len - 5);
       if (!end || end == attrs.ptr + 5)
         goto fail;
+      uint64_t map_offset = 0, map_length = 0;
       if (end != attrs.ptr + attrs.len - 1) {
-        status = GETMEDIA_HLS_UNSUPPORTED;
-        goto fail;
+        line tail = {end + 1, (size_t)(attrs.ptr + attrs.len - end - 1)};
+        if (!starts(tail, ",BYTERANGE=\"") || tail.len < 14 ||
+            tail.ptr[tail.len - 1] != '"') {
+          status = GETMEDIA_HLS_UNSUPPORTED;
+          goto fail;
+        }
+        line value = {tail.ptr + 12, tail.len - 13};
+        int explicit_offset = 0;
+        if (!byte_range(value, &map_length, &map_offset, &explicit_offset) ||
+            !explicit_offset)
+          goto fail;
       }
       line uri = {attrs.ptr + 5, (size_t)(end - attrs.ptr - 5)};
-      status =
-          append_segment(p, &capacity, max_segments, uri, 0, discontinuity);
+      status = append_segment(p, &capacity, max_segments, uri, 0, discontinuity,
+                              map_offset, map_length, 1);
       if (status != GETMEDIA_HLS_OK)
         goto fail;
       status = GETMEDIA_HLS_INVALID;
-    } else if (starts(l, "#EXT-X-KEY:") || starts(l, "#EXT-X-BYTERANGE:") ||
-               starts(l, "#EXT-X-STREAM-INF:") ||
+    } else if (starts(l, "#EXT-X-KEY:") || starts(l, "#EXT-X-STREAM-INF:") ||
                starts(l, "#EXT-X-I-FRAME-STREAM-INF:") ||
                starts(l, "#EXT-X-PART:") || starts(l, "#EXT-X-SKIP:") ||
                starts(l, "#EXT-X-DEFINE:") || equals(l, "#EXT-X-GAP")) {
@@ -311,16 +355,29 @@ getmedia_hls_status getmedia_hls_parse(const char *data, size_t length,
     } else if (l.ptr[0] != '#') {
       if (!pending)
         goto fail;
+      if (range_pending && !range_explicit) {
+        if (!p->count || p->segments[p->count - 1].initialization ||
+            !p->segments[p->count - 1].range_length ||
+            strlen(p->segments[p->count - 1].uri) != l.len ||
+            memcmp(p->segments[p->count - 1].uri, l.ptr, l.len))
+          goto fail;
+        const getmedia_hls_segment *previous = &p->segments[p->count - 1];
+        range_offset = previous->range_offset + previous->range_length;
+        if (range_offset > UINT64_MAX - range_length)
+          goto fail;
+      }
       status = append_segment(p, &capacity, max_segments, l, duration,
-                              discontinuity);
+                              discontinuity, range_offset, range_length, 0);
       if (status != GETMEDIA_HLS_OK)
         goto fail;
       status = GETMEDIA_HLS_INVALID;
       media_seen = 1;
       pending = 0;
+      range_pending = range_explicit = 0;
+      range_offset = range_length = 0;
     }
   }
-  if (pending || !target_seen)
+  if (pending || range_pending || !target_seen)
     goto fail;
   *out = p;
   return GETMEDIA_HLS_OK;

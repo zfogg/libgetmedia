@@ -3,6 +3,7 @@
 
 #include <curl/curl.h>
 #include <stddef.h>
+#include <stdint.h>
 
 typedef struct gm_runtime gm_runtime;
 typedef struct gm_task gm_task;
@@ -25,6 +26,9 @@ int gm_runtime_is_loop_thread(gm_runtime *runtime);
 int gm_runtime_get(gm_runtime *runtime, const char *url, long timeout_ms,
                    size_t max_bytes, gm_task_done_fn done, void *user,
                    gm_task **out);
+int gm_runtime_get_range(gm_runtime *runtime, const char *url, long timeout_ms,
+                         size_t max_bytes, uint64_t offset, uint64_t length,
+                         gm_task_done_fn done, void *user, gm_task **out);
 void gm_task_retain(gm_task *task);
 void gm_task_release(gm_task *task);
 void gm_task_cancel(gm_task *task);

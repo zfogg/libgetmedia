@@ -3,6 +3,7 @@
 
 #include <curl/curl.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <uv.h>
 
 /* Internal loop-affine transport. All calls and callbacks occur on the loop
@@ -24,6 +25,11 @@ int gm_http_create(uv_loop_t *loop, int allow_private, gm_http **out);
 int gm_http_get(gm_http *http, const char *url, long timeout_ms,
                 gm_http_write_fn write, gm_http_done_fn done, void *user,
                 gm_http_request **out);
+/* Fetch exactly [offset, offset+length). A successful response must have a
+ * matching Content-Range, status 206 and exactly length bytes. */
+int gm_http_get_range(gm_http *http, const char *url, long timeout_ms,
+                      uint64_t offset, uint64_t length, gm_http_write_fn write,
+                      gm_http_done_fn done, void *user, gm_http_request **out);
 void gm_http_cancel(gm_http_request *request);
 /* Resume a write callback which returned CURL_WRITEFUNC_PAUSE. */
 int gm_http_resume(gm_http_request *request);

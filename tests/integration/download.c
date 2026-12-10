@@ -125,6 +125,18 @@ int main(int argc, char **argv) {
   CHECK(getmedia_download_file(context, url, argv[2], &options) ==
         GETMEDIA_STREAM_OK);
   CHECK(equals(argv[2], "first-second-third"));
+  CHECK(snprintf(url, sizeof(url), "%sranges.m3u8", argv[1]) <
+        (int)sizeof(url));
+  p = (progress){0};
+  CHECK(getmedia_download_file(context, url, argv[2], &options) ==
+        GETMEDIA_STREAM_OK);
+  CHECK(equals(argv[2], "first-second-third"));
+  CHECK(snprintf(url, sizeof(url), "%sbad-range.m3u8", argv[1]) <
+        (int)sizeof(url));
+  p = (progress){0};
+  CHECK(getmedia_download_file(context, url, argv[2], &options) ==
+        GETMEDIA_STREAM_NETWORK_ERROR);
+  CHECK(equals(argv[2], "first-second-third"));
   CHECK(snprintf(url, sizeof(url), "%smanifest.mpd", argv[1]) <
         (int)sizeof(url));
   options.transport = GETMEDIA_FORMAT_DASH;

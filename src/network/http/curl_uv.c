@@ -1,5 +1,6 @@
 #include "curl_uv.h"
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -16,6 +17,8 @@ struct gm_http_request {
   gm_http_write_fn write;
   gm_http_done_fn done;
   void *user;
+  uint64_t range_start, range_length, range_received;
+  int ranged, range_header;
 };
 
 struct gm_http {
@@ -53,6 +56,10 @@ static void finish(gm_http_request *request, CURLcode result) {
   gm_http *http = request->http;
   long status = 0;
   curl_easy_getinfo(request->easy, CURLINFO_RESPONSE_CODE, &status);
+  if (result == CURLE_OK && request->ranged &&
+      (status != 206 || request->range_header != 1 ||
+       request->range_received != request->range_length))
+    result = CURLE_RANGE_ERROR;
   if (result == CURLE_OK && (status < 200 || status >= 300))
     result = CURLE_HTTP_RETURNED_ERROR;
   curl_multi_remove_handle(http->multi, request->easy);
@@ -164,7 +171,96 @@ static size_t write_cb(char *data, size_t size, size_t count, void *user) {
   if (size && count > SIZE_MAX / size)
     return 0;
   size_t length = size * count;
-  return request->write(data, length, request->user);
+  if (request->ranged &&
+      (status != 206 || request->range_header != 1 ||
+       length > request->range_length - request->range_received))
+    return 0;
+  size_t consumed = request->write(data, length, request->user);
+  if (request->ranged && consumed == length)
+    request->range_received += length;
+  return consumed;
+}
+
+static int decimal_u64(const char **cursor, const char *end, uint64_t *out) {
+  uint64_t value = 0;
+  const char *p = *cursor;
+  if (p == end || *p < '0' || *p > '9')
+    return 0;
+  while (p < end && *p >= '0' && *p <= '9') {
+    unsigned digit = (unsigned)(*p++ - '0');
+    if (value > (UINT64_MAX - digit) / 10)
+      return 0;
+    value = value * 10 + digit;
+  }
+  *cursor = p;
+  *out = value;
+  return 1;
+}
+
+static int prefix_case(const char *data, size_t length, const char *prefix) {
+  size_t n = strlen(prefix);
+  if (length < n)
+    return 0;
+  for (size_t i = 0; i < n; ++i) {
+    unsigned char c = (unsigned char)data[i];
+    if (c >= 'A' && c <= 'Z')
+      c = (unsigned char)(c + ('a' - 'A'));
+    if (c != (unsigned char)prefix[i])
+      return 0;
+  }
+  return 1;
+}
+
+static size_t header_cb(char *data, size_t size, size_t count, void *user) {
+  gm_http_request *request = user;
+  if (size && count > SIZE_MAX / size)
+    return 0;
+  size_t length = size * count;
+  if (prefix_case(data, length, "http/")) {
+    request->range_header = 0;
+  } else if (prefix_case(data, length, "content-encoding:")) {
+    const char *p = data + 17, *end = data + length;
+    while (p < end && (*p == ' ' || *p == '\t'))
+      ++p;
+    while (end > p && (end[-1] == ' ' || end[-1] == '\t' || end[-1] == '\r' ||
+                       end[-1] == '\n'))
+      --end;
+    if (end - p != 8 || !prefix_case(p, 8, "identity"))
+      request->range_header = -1;
+  } else if (prefix_case(data, length, "content-range:")) {
+    if (request->range_header != 0) {
+      request->range_header = -1;
+      return length;
+    }
+    const char *p = data + 14, *end = data + length;
+    while (p < end && (*p == ' ' || *p == '\t'))
+      ++p;
+    if (end - p < 6 || !prefix_case(p, (size_t)(end - p), "bytes ")) {
+      request->range_header = -1;
+      return length;
+    }
+    p += 6;
+    uint64_t first, last, total;
+    if (!decimal_u64(&p, end, &first) || p == end || *p++ != '-' ||
+        !decimal_u64(&p, end, &last) || p == end || *p++ != '/') {
+      request->range_header = -1;
+      return length;
+    }
+    if (p < end && *p == '*')
+      ++p;
+    else if (!decimal_u64(&p, end, &total) || total <= last) {
+      request->range_header = -1;
+      return length;
+    }
+    while (p < end && (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n'))
+      ++p;
+    request->range_header =
+        p == end && first == request->range_start &&
+                last == request->range_start + request->range_length - 1
+            ? 1
+            : -1;
+  }
+  return length;
 }
 
 int gm_http_destination_allowed(const struct sockaddr *address) {
@@ -241,13 +337,13 @@ int gm_http_create(uv_loop_t *loop, int allow_private, gm_http **out) {
   return 0;
 }
 
-int gm_http_get(gm_http *http, const char *url, long timeout_ms,
-                gm_http_write_fn write, gm_http_done_fn done, void *user,
-                gm_http_request **out) {
+static int http_get(gm_http *http, const char *url, long timeout_ms, int ranged,
+                    uint64_t offset, uint64_t length, gm_http_write_fn write,
+                    gm_http_done_fn done, void *user, gm_http_request **out) {
   if (out)
     *out = NULL;
   if (!http || http->closing || !url || !write || !done || !out ||
-      timeout_ms < 0)
+      timeout_ms < 0 || (ranged && (!length || offset > UINT64_MAX - length)))
     return -1;
   gm_http_request *request = calloc(1, sizeof(*request));
   if (!request)
@@ -256,6 +352,9 @@ int gm_http_get(gm_http *http, const char *url, long timeout_ms,
   request->write = write;
   request->done = done;
   request->user = user;
+  request->ranged = ranged;
+  request->range_start = offset;
+  request->range_length = length;
   request->easy = curl_easy_init();
   if (!request->easy)
     goto fail;
@@ -273,6 +372,17 @@ int gm_http_get(gm_http *http, const char *url, long timeout_ms,
       curl_easy_setopt(request->easy, CURLOPT_WRITEDATA, request) ||
       curl_easy_setopt(request->easy, CURLOPT_PRIVATE, request))
     goto fail;
+  if (ranged) {
+    char range[64];
+    int n =
+        snprintf(range, sizeof(range), "%llu-%llu", (unsigned long long)offset,
+                 (unsigned long long)(offset + length - 1));
+    if (n < 0 || (size_t)n >= sizeof(range) ||
+        curl_easy_setopt(request->easy, CURLOPT_RANGE, range) ||
+        curl_easy_setopt(request->easy, CURLOPT_HEADERFUNCTION, header_cb) ||
+        curl_easy_setopt(request->easy, CURLOPT_HEADERDATA, request))
+      goto fail;
+  }
   request->next = http->requests;
   http->requests = request;
   if (curl_multi_add_handle(http->multi, request->easy) != CURLM_OK) {
@@ -286,6 +396,19 @@ fail:
     curl_easy_cleanup(request->easy);
   free(request);
   return -1;
+}
+
+int gm_http_get(gm_http *http, const char *url, long timeout_ms,
+                gm_http_write_fn write, gm_http_done_fn done, void *user,
+                gm_http_request **out) {
+  return http_get(http, url, timeout_ms, 0, 0, 0, write, done, user, out);
+}
+
+int gm_http_get_range(gm_http *http, const char *url, long timeout_ms,
+                      uint64_t offset, uint64_t length, gm_http_write_fn write,
+                      gm_http_done_fn done, void *user, gm_http_request **out) {
+  return http_get(http, url, timeout_ms, 1, offset, length, write, done, user,
+                  out);
 }
 
 void gm_http_cancel(gm_http_request *request) {

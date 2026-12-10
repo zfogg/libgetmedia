@@ -97,7 +97,7 @@ static getmedia_hls_status append_url(getmedia_hls_playlist *plan,
     return GETMEDIA_HLS_NOMEM;
   }
   plan->segments = next;
-  plan->segments[plan->count++] = (getmedia_hls_segment){copy, 0, 0};
+  plan->segments[plan->count++] = (getmedia_hls_segment){.uri = copy};
   return GETMEDIA_HLS_OK;
 }
 

@@ -11,10 +11,26 @@ import threading
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path == "/blob":
+            payload = b"first-second-third"
+            try:
+                start, end = self.headers["Range"].removeprefix("bytes=").split("-")
+                start, end = int(start), int(end)
+                body = payload[start : end + 1]
+                self.send_response(206)
+                self.send_header("Content-Range", f"bytes {start}-{end}/{len(payload)}")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            return
         contents = {
             "/direct": b"direct media payload",
             "/list.m3u8": b"#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:1,\nfirst\n#EXTINF:1,\nsecond\n#EXTINF:1,\nthird\n#EXT-X-ENDLIST\n",
             "/cmaf.m3u8": b'#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MAP:URI="first"\n#EXTINF:1,\nsecond\n#EXTINF:1,\nthird\n#EXT-X-ENDLIST\n',
+            "/ranges.m3u8": b'#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-MAP:URI="blob",BYTERANGE="6@0"\n#EXTINF:1,\n#EXT-X-BYTERANGE:7@6\nblob\n#EXTINF:1,\n#EXT-X-BYTERANGE:5\nblob\n#EXT-X-ENDLIST\n',
+            "/bad-range.m3u8": b"#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:1,\n#EXT-X-BYTERANGE:6@0\nfirst\n#EXT-X-ENDLIST\n",
             "/manifest.mpd": b"<MPD xmlns='urn:mpeg:dash:schema:mpd:2011'><Period><AdaptationSet><Representation id='video'><SegmentList><Initialization sourceURL='first'/><SegmentURL media='second'/><SegmentURL media='third'/></SegmentList></Representation></AdaptationSet></Period></MPD>",
             "/first": b"first-",
             "/second": b"second-",

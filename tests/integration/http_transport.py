@@ -14,6 +14,30 @@ second_started = threading.Event()
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path.startswith("/range-"):
+            if self.path == "/range-ignore":
+                self.send_response(200)
+                self.send_header("Content-Length", "11")
+                self.end_headers()
+                self.wfile.write(b"hello media")
+                return
+            assert self.headers.get("Range") == "bytes=6-10"
+            self.send_response(206)
+            if self.path != "/range-missing":
+                self.send_header(
+                    "Content-Range",
+                    "bytes 5-9/11" if self.path == "/range-wrong" else "bytes 6-10/11",
+                )
+            if self.path == "/range-encoded":
+                self.send_header("Content-Encoding", "gzip")
+            body = b"med" if self.path == "/range-short" else b"media"
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            try:
+                self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            return
         if self.path == "/redirect":
             self.send_response(302)
             self.send_header("Location", "/")

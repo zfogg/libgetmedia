@@ -13,6 +13,8 @@ struct gm_task {
   gm_http_request *request;
   char *url;
   long timeout_ms;
+  uint64_t range_offset, range_length;
+  int ranged;
   unsigned char *bytes;
   size_t length, capacity, max_bytes;
   gm_task_done_fn done;
@@ -169,8 +171,14 @@ static void wake_cb(uv_async_t *wake) {
     if (stopping ||
         atomic_load_explicit(&task->cancelled, memory_order_acquire)) {
       complete(task, CURLE_ABORTED_BY_CALLBACK, 0);
-    } else if (gm_http_get(runtime->http, task->url, task->timeout_ms, collect,
-                           transport_done, task, &task->request)) {
+    } else if (task->ranged
+                   ? gm_http_get_range(runtime->http, task->url,
+                                       task->timeout_ms, task->range_offset,
+                                       task->range_length, collect,
+                                       transport_done, task, &task->request)
+                   : gm_http_get(runtime->http, task->url, task->timeout_ms,
+                                 collect, transport_done, task,
+                                 &task->request)) {
       complete(task, CURLE_FAILED_INIT, 0);
     }
   }
@@ -261,11 +269,14 @@ int gm_runtime_create(int allow_private, gm_runtime **out) {
 
 static int submit(gm_runtime *runtime, const char *url, long timeout_ms,
                   size_t max_bytes, gm_task_done_fn done, void *user,
-                  int stream, gm_task **out) {
+                  int stream, int ranged, uint64_t offset, uint64_t length,
+                  gm_task **out) {
   if (out)
     *out = NULL;
   if (!runtime || !url || (!stream && !done) || !out || timeout_ms < 0 ||
-      (stream && max_bytes < CURL_MAX_WRITE_SIZE))
+      (stream && max_bytes < CURL_MAX_WRITE_SIZE) ||
+      (ranged &&
+       (!length || offset > UINT64_MAX - length || length > max_bytes)))
     return -1;
   size_t len = strlen(url);
   if (len == SIZE_MAX)
@@ -302,6 +313,9 @@ static int submit(gm_runtime *runtime, const char *url, long timeout_ms,
   atomic_fetch_add_explicit(&runtime->refs, 1, memory_order_relaxed);
   task->runtime = runtime;
   task->timeout_ms = timeout_ms;
+  task->ranged = ranged;
+  task->range_offset = offset;
+  task->range_length = length;
   task->max_bytes = max_bytes;
   task->done = done;
   task->user = user;
@@ -323,12 +337,21 @@ static int submit(gm_runtime *runtime, const char *url, long timeout_ms,
 int gm_runtime_get(gm_runtime *runtime, const char *url, long timeout_ms,
                    size_t max_bytes, gm_task_done_fn done, void *user,
                    gm_task **out) {
-  return submit(runtime, url, timeout_ms, max_bytes, done, user, 0, out);
+  return submit(runtime, url, timeout_ms, max_bytes, done, user, 0, 0, 0, 0,
+                out);
+}
+
+int gm_runtime_get_range(gm_runtime *runtime, const char *url, long timeout_ms,
+                         size_t max_bytes, uint64_t offset, uint64_t length,
+                         gm_task_done_fn done, void *user, gm_task **out) {
+  return submit(runtime, url, timeout_ms, max_bytes, done, user, 0, 1, offset,
+                length, out);
 }
 
 int gm_runtime_open_stream(gm_runtime *runtime, const char *url,
                            long timeout_ms, size_t capacity, gm_stream **out) {
-  return submit(runtime, url, timeout_ms, capacity, NULL, NULL, 1, out);
+  return submit(runtime, url, timeout_ms, capacity, NULL, NULL, 1, 0, 0, 0,
+                out);
 }
 
 int gm_stream_read(gm_stream *stream, void *buffer, size_t capacity,

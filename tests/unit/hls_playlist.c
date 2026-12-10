@@ -36,9 +36,34 @@ int main(void) {
   getmedia_hls_playlist_free(p);
   p = NULL;
   assert(parse(cmaf, 1, &p) == GETMEDIA_HLS_LIMIT && !p);
+  const char *ranges = "#EXTM3U\n#EXT-X-TARGETDURATION:2\n"
+                       "#EXT-X-MAP:URI=\"file.mp4\",BYTERANGE=\"4@0\"\n"
+                       "#EXTINF:1,\n#EXT-X-BYTERANGE:3@4\nfile.mp4\n"
+                       "#EXTINF:1,\n#EXT-X-BYTERANGE:2\nfile.mp4\n"
+                       "#EXT-X-ENDLIST\n";
+  assert(parse(ranges, 3, &p) == GETMEDIA_HLS_OK);
+  assert(p->count == 3 && p->segments[0].range_length == 4 &&
+         p->segments[1].range_offset == 4 && p->segments[1].range_length == 3 &&
+         p->segments[2].range_offset == 7 && p->segments[2].range_length == 2);
+  getmedia_hls_playlist_free(p);
+  p = NULL;
   assert(parse("#EXTM3U\n#EXT-X-TARGETDURATION:2\n"
-               "#EXT-X-MAP:URI=\"init.mp4\",BYTERANGE=\"10@0\"\n",
-               2, &p) == GETMEDIA_HLS_UNSUPPORTED &&
+               "#EXT-X-MAP:URI=\"a\",BYTERANGE=\"3@0\"\n"
+               "#EXTINF:1,\n#EXT-X-BYTERANGE:3\na\n",
+               2, &p) == GETMEDIA_HLS_INVALID &&
+         !p);
+  assert(parse("#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:1,\n"
+               "#EXT-X-BYTERANGE:3\na\n",
+               2, &p) == GETMEDIA_HLS_INVALID &&
+         !p);
+  assert(parse("#EXTM3U\n#EXT-X-TARGETDURATION:2\n"
+               "#EXTINF:1,\n#EXT-X-BYTERANGE:3@0\na\n"
+               "#EXTINF:1,\n#EXT-X-BYTERANGE:3\nb\n",
+               2, &p) == GETMEDIA_HLS_INVALID &&
+         !p);
+  assert(parse("#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:1,\n"
+               "#EXT-X-BYTERANGE:3@18446744073709551615\na\n",
+               2, &p) == GETMEDIA_HLS_INVALID &&
          !p);
   assert(parse("#EXTM3U\n#EXT-X-TARGETDURATION:2\n"
                "#EXT-X-MAP:URI=\"\"\n",
@@ -54,7 +79,7 @@ int main(void) {
                2, &p) == GETMEDIA_HLS_UNSUPPORTED &&
          !p);
   assert(parse("#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-BYTERANGE:10\n", 2,
-               &p) == GETMEDIA_HLS_UNSUPPORTED &&
+               &p) == GETMEDIA_HLS_INVALID &&
          !p);
   assert(parse("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nx.m3u8\n", 2, &p) ==
              GETMEDIA_HLS_UNSUPPORTED &&

@@ -225,6 +225,8 @@ segmented_stream_open(getmedia_context *context, const char *url,
     free(stream);
     if (parsed == GETMEDIA_HLS_UNSUPPORTED)
       return GETMEDIA_STREAM_UNSUPPORTED;
+    if (parsed == GETMEDIA_HLS_LIMIT)
+      return GETMEDIA_STREAM_LIMIT_EXCEEDED;
     if (parsed == GETMEDIA_HLS_INVALID)
       return GETMEDIA_STREAM_INVALID_ARGUMENT;
     return GETMEDIA_STREAM_INTERNAL_ERROR;

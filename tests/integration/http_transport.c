@@ -93,6 +93,29 @@ int main(int argc, char **argv) {
   CHECK(one.code == CURLE_OK && two.code == CURLE_OK);
   CHECK(one.status == 200 && two.status == 200);
   CHECK(!strcmp(one.body, "hello media") && !strcmp(two.body, "hello media"));
+  const char *range_paths[] = {"range-good",  "range-ignore",  "range-wrong",
+                               "range-short", "range-missing", "range-encoded"};
+  for (size_t i = 0; i < sizeof(range_paths) / sizeof(range_paths[0]); ++i) {
+    char range_url[1024];
+    CHECK(snprintf(range_url, sizeof(range_url), "%s%s", argv[1],
+                   range_paths[i]) < (int)sizeof(range_url));
+    result ranged = {0};
+    gm_http_request *request = NULL;
+    CHECK(gm_http_get_range(http, range_url, 5000, 6, 5, collect, done, &ranged,
+                            &request) == 0);
+    uv_run(&loop, UV_RUN_DEFAULT);
+    CHECK(ranged.calls == 1);
+    if (i == 0)
+      CHECK(ranged.code == CURLE_OK && !strcmp(ranged.body, "media"));
+    else
+      CHECK(ranged.code != CURLE_OK);
+    if (i == 1 || i == 2 || i == 4 || i == 5)
+      CHECK(ranged.length == 0);
+  }
+  result invalid_range = {0};
+  gm_http_request *invalid_request = NULL;
+  CHECK(gm_http_get_range(http, argv[1], 5000, UINT64_MAX, 2, collect, done,
+                          &invalid_range, &invalid_request) != 0);
   char slow_url[1024];
   CHECK(snprintf(slow_url, sizeof(slow_url), "%sslow", argv[1]) <
         (int)sizeof(slow_url));

@@ -2,6 +2,7 @@
 #define GETMEDIA_INTERNAL_HLS_PLAYLIST_H
 
 #include <stddef.h>
+#include <stdint.h>
 
 /* Internal parser. Strings are owned by the playlist and are UTF-8 byte
  * sequences; URIs are references and must be resolved by the transport. */
@@ -9,6 +10,8 @@ typedef struct getmedia_hls_segment {
   char *uri;
   double duration;
   unsigned discontinuity;
+  int initialization;
+  uint64_t range_offset, range_length;
 } getmedia_hls_segment;
 
 typedef struct getmedia_hls_playlist {
