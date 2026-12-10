@@ -21,9 +21,8 @@ else()
 endif()
 set(go_library "${default_library}")
 set(go_linkage "${binding_linkage}")
-if(
-  WIN32 AND (MSVC OR CMAKE_C_SIMULATE_ID STREQUAL "MSVC") AND
-  GETMEDIA_BUILD_SHARED)
+if(WIN32
+   AND (MSVC OR CMAKE_C_SIMULATE_ID STREQUAL "MSVC") AND GETMEDIA_BUILD_SHARED)
   # Go's Windows cgo compiler is usually MinGW. A DLL boundary avoids mixing
   # its runtime with static objects produced for the MSVC ABI.
   set(go_library liblibgetmedia)
@@ -55,8 +54,7 @@ foreach(language IN ITEMS RUST GO PYTHON)
       set(language_linkage "${go_linkage}")
     elseif(language STREQUAL "PYTHON")
       if(NOT GETMEDIA_BUILD_SHARED)
-        message(
-          FATAL_ERROR "Python bindings require GETMEDIA_BUILD_SHARED=ON")
+        message(FATAL_ERROR "Python bindings require GETMEDIA_BUILD_SHARED=ON")
       endif()
       set(language_library liblibgetmedia)
       set(language_linkage shared)

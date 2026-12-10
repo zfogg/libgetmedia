@@ -26,8 +26,7 @@ int count_prime(uint64_t, void *context) {
 
 TEST_CASE("callback visits primes incrementally and can stop early", "[unit]") {
   VisitState state{{}, 0, 5};
-  CHECK(getmedia_for_each_prime(4, record_prime, &state) ==
-        GETMEDIA_OK);
+  CHECK(getmedia_for_each_prime(4, record_prime, &state) == GETMEDIA_OK);
   CHECK(state.visited == 4);
   CHECK(state.values == std::array<uint64_t, 5>{2, 3, 5, 7, 0});
   state = {{}, 0, 3};
@@ -62,12 +61,10 @@ TEST_CASE("known one-based prime values", "[unit]") {
 TEST_CASE("independent iterators and invalid inputs", "[unit]") {
   getmedia_iterator *first = nullptr, *second = nullptr;
   REQUIRE(getmedia_iterator_create(&first) == GETMEDIA_OK);
-  const std::unique_ptr<getmedia_iterator,
-                        decltype(&getmedia_iterator_destroy)>
+  const std::unique_ptr<getmedia_iterator, decltype(&getmedia_iterator_destroy)>
       a(first, getmedia_iterator_destroy);
   REQUIRE(getmedia_iterator_create(&second) == GETMEDIA_OK);
-  const std::unique_ptr<getmedia_iterator,
-                        decltype(&getmedia_iterator_destroy)>
+  const std::unique_ptr<getmedia_iterator, decltype(&getmedia_iterator_destroy)>
       b(second, getmedia_iterator_destroy);
   uint64_t value = 0;
   REQUIRE(getmedia_iterator_next(a.get(), &value) == GETMEDIA_OK);
@@ -77,10 +74,8 @@ TEST_CASE("independent iterators and invalid inputs", "[unit]") {
   REQUIRE(getmedia_iterator_next(b.get(), &value) == GETMEDIA_OK);
   CHECK(value == 2);
   CHECK(getmedia_iterator_create(nullptr) == GETMEDIA_INVALID_ARGUMENT);
-  CHECK(getmedia_iterator_next(nullptr, &value) ==
-        GETMEDIA_INVALID_ARGUMENT);
-  CHECK(getmedia_iterator_next(a.get(), nullptr) ==
-        GETMEDIA_INVALID_ARGUMENT);
+  CHECK(getmedia_iterator_next(nullptr, &value) == GETMEDIA_INVALID_ARGUMENT);
+  CHECK(getmedia_iterator_next(a.get(), nullptr) == GETMEDIA_INVALID_ARGUMENT);
   CHECK(getmedia_nth(0, &value) == GETMEDIA_INVALID_ARGUMENT);
   CHECK(getmedia_first(1, nullptr) == GETMEDIA_INVALID_ARGUMENT);
 }
@@ -100,8 +95,7 @@ TEST_CASE("first hundred primes and segment boundaries", "[unit]") {
 
   getmedia_iterator *raw = nullptr;
   REQUIRE(getmedia_iterator_create(&raw) == GETMEDIA_OK);
-  const std::unique_ptr<getmedia_iterator,
-                        decltype(&getmedia_iterator_destroy)>
+  const std::unique_ptr<getmedia_iterator, decltype(&getmedia_iterator_destroy)>
       it(raw, getmedia_iterator_destroy);
   uint64_t value = 0, previous = 0;
   do {

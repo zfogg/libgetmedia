@@ -34,15 +34,12 @@ getmedia_iterator_create(getmedia_iterator **out);
 GETMEDIA_EXPORT getmedia_status
 getmedia_iterator_next(getmedia_iterator *iterator, uint64_t *out);
 /** Destroy an iterator. NULL is accepted. */
-GETMEDIA_EXPORT void
-getmedia_iterator_destroy(getmedia_iterator *iterator);
+GETMEDIA_EXPORT void getmedia_iterator_destroy(getmedia_iterator *iterator);
 /** Find the one-based nth prime. Zero is invalid. */
-GETMEDIA_EXPORT getmedia_status getmedia_nth(uint64_t n,
-                                                         uint64_t *out);
+GETMEDIA_EXPORT getmedia_status getmedia_nth(uint64_t n, uint64_t *out);
 /** Fill count caller-owned entries with the first count primes. NULL is valid
  * only for count zero. */
-GETMEDIA_EXPORT getmedia_status getmedia_first(size_t count,
-                                                           uint64_t *out);
+GETMEDIA_EXPORT getmedia_status getmedia_first(size_t count, uint64_t *out);
 /** Visit the first count primes in order, without storing the result list.
  * A zero count succeeds without invoking the callback. callback must be
  * non-NULL; context may be NULL. Returns GETMEDIA_STOPPED if the callback

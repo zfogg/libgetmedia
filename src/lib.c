@@ -82,8 +82,7 @@ getmedia_status getmedia_iterator_create(getmedia_iterator **out) {
   return GETMEDIA_OK;
 }
 
-getmedia_status getmedia_iterator_next(getmedia_iterator *it,
-                                               uint64_t *out) {
+getmedia_status getmedia_iterator_next(getmedia_iterator *it, uint64_t *out) {
   if (!it || !out)
     return GETMEDIA_INVALID_ARGUMENT;
   for (;;) {
@@ -136,8 +135,9 @@ getmedia_status getmedia_first(size_t count, uint64_t *out) {
   return status;
 }
 
-getmedia_status getmedia_for_each_prime(
-    uint64_t count, getmedia_prime_callback callback, void *context) {
+getmedia_status getmedia_for_each_prime(uint64_t count,
+                                        getmedia_prime_callback callback,
+                                        void *context) {
   if (!callback)
     return GETMEDIA_INVALID_ARGUMENT;
   if (!count)

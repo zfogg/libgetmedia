@@ -1,14 +1,13 @@
 include_guard(GLOBAL)
 set(GETMEDIA_C_STANDARD 17 CACHE STRING "First-party C standard")
 set(GETMEDIA_CXX_STANDARD 23 CACHE STRING "First-party C++ standard")
-option(GETMEDIA_PREFER_LLD
-       "Prefer LLVM's linker when supported and available" ON)
+option(GETMEDIA_PREFER_LLD "Prefer LLVM's linker when supported and available"
+       ON)
 option(GETMEDIA_ENABLE_ASAN "Enable AddressSanitizer" OFF)
 option(GETMEDIA_ENABLE_UBSAN "Enable UndefinedBehaviorSanitizer" OFF)
 option(GETMEDIA_ENABLE_TSAN "Enable ThreadSanitizer" OFF)
 option(GETMEDIA_ENABLE_COVERAGE "Enable Clang source-based coverage" OFF)
-if(GETMEDIA_ENABLE_TSAN
-   AND (GETMEDIA_ENABLE_ASAN OR GETMEDIA_ENABLE_UBSAN))
+if(GETMEDIA_ENABLE_TSAN AND (GETMEDIA_ENABLE_ASAN OR GETMEDIA_ENABLE_UBSAN))
   message(
     FATAL_ERROR
       "ThreadSanitizer must be configured separately from ASan and UBSan")
@@ -19,8 +18,7 @@ if(GETMEDIA_ENABLE_COVERAGE AND NOT CMAKE_C_COMPILER_ID MATCHES "Clang")
 endif()
 if(
   MSVC AND
-  (GETMEDIA_ENABLE_UBSAN OR GETMEDIA_ENABLE_TSAN OR GETMEDIA_ENABLE_COVERAGE)
-)
+  (GETMEDIA_ENABLE_UBSAN OR GETMEDIA_ENABLE_TSAN OR GETMEDIA_ENABLE_COVERAGE))
   message(
     FATAL_ERROR
       "This MSVC-compatible toolchain does not support the requested instrumentation configuration"

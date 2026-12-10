@@ -8,7 +8,6 @@ small C ABI with explicit ownership and shared and static builds.
 
 Clone [the repository](https://github.com/zfogg/libgetmedia) with submodules, then run `make setup`.
 
-
 ## Build and test
 
 Prerequisites include Git, CMake 4.5 or later, Ninja, Clang, a supported linker,

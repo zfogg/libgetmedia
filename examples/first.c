@@ -1,5 +1,5 @@
-#include <libgetmedia/lib.h>
 #include <inttypes.h>
+#include <libgetmedia/lib.h>
 #include <stdio.h>
 
 int main(void) {

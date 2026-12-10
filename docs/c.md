@@ -15,8 +15,8 @@ no callbacks. The existing iterator interface is useful when the caller wants
 to pull values at its own pace.
 
 ```c
-#include <libgetmedia/lib.h>
 #include <inttypes.h>
+#include <libgetmedia/lib.h>
 #include <stdio.h>
 
 static int print_prime(uint64_t prime, void *context) {
