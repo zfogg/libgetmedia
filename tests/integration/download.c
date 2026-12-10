@@ -15,6 +15,24 @@ typedef struct progress {
   unsigned calls;
   int cancel;
 } progress;
+typedef struct sink_buffer {
+  char data[128];
+  size_t length;
+  int fail;
+} sink_buffer;
+static getmedia_stream_status collect(const void *data, size_t size,
+                                      void *user) {
+  sink_buffer *sink = user;
+  if (sink->fail || size > sizeof(sink->data) - sink->length)
+    return GETMEDIA_STREAM_IO_ERROR;
+  memcpy(sink->data + sink->length, data, size);
+  sink->length += size;
+  return GETMEDIA_STREAM_OK;
+}
+static int sink_equals(const sink_buffer *sink, const char *expected) {
+  return sink->length == strlen(expected) &&
+         !memcmp(sink->data, expected, sink->length);
+}
 static int report(uint64_t written, void *user) {
   progress *p = user;
   if (written <= p->last)
@@ -60,6 +78,23 @@ int main(int argc, char **argv) {
   CHECK(getmedia_download_file(context, url, argv[2], &options) ==
         GETMEDIA_STREAM_OK);
   CHECK(equals(argv[2], "direct media payload") && p.calls && p.last == 20);
+  sink_buffer sink = {0};
+  p = (progress){0};
+  CHECK(getmedia_download_to_sink(context, url, &options, collect, &sink) ==
+        GETMEDIA_STREAM_OK);
+  CHECK(sink_equals(&sink, "direct media payload") && p.last == sink.length);
+  sink = (sink_buffer){.fail = 1};
+  p = (progress){0};
+  CHECK(getmedia_download_to_sink(context, url, &options, collect, &sink) ==
+        GETMEDIA_STREAM_IO_ERROR);
+  CHECK(!p.calls && !sink.length);
+  sink = (sink_buffer){0};
+  p = (progress){.cancel = 1};
+  CHECK(getmedia_download_to_sink(context, url, &options, collect, &sink) ==
+        GETMEDIA_STREAM_CANCELLED);
+  CHECK(p.calls == 1 && sink.length == p.last);
+  CHECK(getmedia_download_to_sink(context, url, &options, NULL, &sink) ==
+        GETMEDIA_STREAM_INVALID_ARGUMENT);
   CHECK(put(argv[2], "keep"));
   p = (progress){.cancel = 1};
   CHECK(getmedia_download_file(context, url, argv[2], &options) ==
@@ -67,11 +102,21 @@ int main(int argc, char **argv) {
   CHECK(equals(argv[2], "keep") && p.calls == 1);
   CHECK(snprintf(url, sizeof(url), "%smissing", argv[1]) < (int)sizeof(url));
   p = (progress){0};
+  sink = (sink_buffer){0};
+  CHECK(getmedia_download_to_sink(context, url, &options, collect, &sink) ==
+        GETMEDIA_STREAM_NETWORK_ERROR);
+  CHECK(!sink.length && !p.calls);
   CHECK(getmedia_download_file(context, url, argv[2], &options) ==
         GETMEDIA_STREAM_NETWORK_ERROR);
   CHECK(equals(argv[2], "keep"));
   CHECK(snprintf(url, sizeof(url), "%slist.m3u8", argv[1]) < (int)sizeof(url));
   options.transport = GETMEDIA_FORMAT_HLS;
+  sink = (sink_buffer){0};
+  p = (progress){0};
+  CHECK(getmedia_download_to_sink(context, url, &options, collect, &sink) ==
+        GETMEDIA_STREAM_OK);
+  CHECK(sink_equals(&sink, "first-second-third"));
+  p = (progress){0};
   CHECK(getmedia_download_file(context, url, argv[2], &options) ==
         GETMEDIA_STREAM_OK);
   CHECK(equals(argv[2], "first-second-third"));
@@ -79,6 +124,11 @@ int main(int argc, char **argv) {
         (int)sizeof(url));
   options.transport = GETMEDIA_FORMAT_DASH;
   options.representation_id = "video";
+  sink = (sink_buffer){0};
+  p = (progress){0};
+  CHECK(getmedia_download_to_sink(context, url, &options, collect, &sink) ==
+        GETMEDIA_STREAM_OK);
+  CHECK(sink_equals(&sink, "first-second-third"));
   p = (progress){0};
   CHECK(getmedia_download_file(context, url, argv[2], &options) ==
         GETMEDIA_STREAM_OK);

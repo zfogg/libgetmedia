@@ -13,15 +13,85 @@ void getmedia_download_options_init(getmedia_download_options *options) {
   options->max_segment_bytes = 8 * 1024 * 1024;
 }
 
+static int valid_options(const getmedia_download_options *options) {
+  return options && options->struct_size >= sizeof(*options) &&
+         options->transport <= GETMEDIA_FORMAT_DASH &&
+         (options->transport == GETMEDIA_FORMAT_DASH ||
+          !options->representation_id);
+}
+
+static getmedia_stream_status
+open_source(getmedia_context *context, const char *url,
+            const getmedia_download_options *options, getmedia_stream **direct,
+            getmedia_hls_stream **segmented) {
+  if (options->transport == GETMEDIA_FORMAT_DIRECT)
+    return getmedia_stream_open_url(context, url, options->timeout_ms, 65536,
+                                    direct);
+  if (options->transport == GETMEDIA_FORMAT_HLS)
+    return getmedia_hls_stream_open_url(context, url, options->timeout_ms,
+                                        options->parallelism,
+                                        options->max_segment_bytes, segmented);
+  return getmedia_dash_stream_open_url(
+      context, url, options->representation_id, options->timeout_ms,
+      options->parallelism, options->max_segment_bytes, segmented);
+}
+
+getmedia_stream_status
+getmedia_download_to_sink(getmedia_context *context, const char *url,
+                          const getmedia_download_options *options,
+                          getmedia_download_sink_fn sink, void *sink_userdata) {
+  if (!context || !url || !*url || !sink || !valid_options(options))
+    return GETMEDIA_STREAM_INVALID_ARGUMENT;
+
+  getmedia_stream *direct = NULL;
+  getmedia_hls_stream *segmented = NULL;
+  getmedia_stream_status status =
+      open_source(context, url, options, &direct, &segmented);
+  if (status != GETMEDIA_STREAM_OK)
+    return status;
+
+  unsigned char buffer[65536];
+  uint64_t written = 0;
+  for (;;) {
+    size_t count = 0;
+    status = direct
+                 ? getmedia_stream_read(direct, buffer, sizeof(buffer), &count)
+                 : getmedia_hls_stream_read(segmented, buffer, sizeof(buffer),
+                                            &count);
+    if (status == GETMEDIA_STREAM_EOF) {
+      status = GETMEDIA_STREAM_OK;
+      break;
+    }
+    if (status != GETMEDIA_STREAM_OK)
+      break;
+    if (!count || UINT64_MAX - written < count) {
+      status = GETMEDIA_STREAM_INTERNAL_ERROR;
+      break;
+    }
+    status = sink(buffer, count, sink_userdata);
+    if (status != GETMEDIA_STREAM_OK) {
+      if (status == GETMEDIA_STREAM_EOF)
+        status = GETMEDIA_STREAM_INVALID_ARGUMENT;
+      break;
+    }
+    written += count;
+    if (options->progress && !options->progress(written, options->userdata)) {
+      status = GETMEDIA_STREAM_CANCELLED;
+      break;
+    }
+  }
+  if (direct)
+    getmedia_stream_close(direct);
+  if (segmented)
+    getmedia_hls_stream_close(segmented);
+  return status;
+}
+
 getmedia_stream_status
 getmedia_download_file(getmedia_context *context, const char *url,
                        const char *path,
                        const getmedia_download_options *options) {
-  if (!context || !url || !*url || !path || !*path || !options ||
-      options->struct_size < sizeof(*options) ||
-      options->transport > GETMEDIA_FORMAT_DASH ||
-      (options->transport != GETMEDIA_FORMAT_DASH &&
-       options->representation_id))
+  if (!context || !url || !*url || !path || !*path || !valid_options(options))
     return GETMEDIA_STREAM_INVALID_ARGUMENT;
   size_t path_length = strlen(path);
   static const char suffix[] = ".getmedia-XXXXXX";
@@ -34,18 +104,8 @@ getmedia_download_file(getmedia_context *context, const char *url,
   memcpy(pattern + path_length, suffix, sizeof(suffix));
   getmedia_stream *direct = NULL;
   getmedia_hls_stream *segmented = NULL;
-  getmedia_stream_status status;
-  if (options->transport == GETMEDIA_FORMAT_DIRECT)
-    status = getmedia_stream_open_url(context, url, options->timeout_ms, 65536,
-                                      &direct);
-  else if (options->transport == GETMEDIA_FORMAT_HLS)
-    status = getmedia_hls_stream_open_url(
-        context, url, options->timeout_ms, options->parallelism,
-        options->max_segment_bytes, &segmented);
-  else
-    status = getmedia_dash_stream_open_url(
-        context, url, options->representation_id, options->timeout_ms,
-        options->parallelism, options->max_segment_bytes, &segmented);
+  getmedia_stream_status status =
+      open_source(context, url, options, &direct, &segmented);
   if (status != GETMEDIA_STREAM_OK) {
     free(pattern);
     return status;

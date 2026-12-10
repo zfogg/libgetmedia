@@ -143,6 +143,12 @@ The remux API requires an explicit MP4, Matroska or WebM container and rejects
 unsupported codecs instead of transcoding. The FFmpeg build configuration
 determines the dependency's licensing terms.
 
+With `GETMEDIA_EXPERIMENTAL_HTTP=ON`, `getmedia_download_to_sink` delivers
+ordered direct, HLS or DASH media bytes to a caller-provided callback without a
+temporary file. The callback consumes each borrowed buffer before returning;
+it can stop the operation with an error. The caller controls any rollback of
+bytes already delivered.
+
 Raplace is built once as a host executable in the Release dependency cache,
 including its Cargo download cache. Set `RAPLACE_EXECUTABLE` to an existing
 host binary to skip its Cargo bootstrap; `GETMEDIA_HOST_TARGET_DIR` and

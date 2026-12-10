@@ -13,6 +13,14 @@ extern "C" {
  * and foreign-language panics must not unwind through this callback. */
 typedef int (*getmedia_download_progress_fn)(uint64_t written, void *userdata);
 
+/* Consume the entire borrowed buffer before returning. Return OK to continue,
+ * or a stream error to stop. The buffer is valid only during the call.
+ * Exceptions and foreign-language panics must not unwind through the callback.
+ */
+typedef getmedia_stream_status (*getmedia_download_sink_fn)(const void *data,
+                                                            size_t size,
+                                                            void *userdata);
+
 typedef struct getmedia_download_options {
   uint32_t struct_size;
   uint32_t transport; /* getmedia_format_transport */
@@ -26,6 +34,15 @@ typedef struct getmedia_download_options {
 
 GETMEDIA_EXPORT void
 getmedia_download_options_init(getmedia_download_options *options);
+/* Deliver ordered direct, HLS or DASH bytes to a caller-owned sink without a
+ * temporary file. Sink and progress callbacks execute synchronously on the
+ * calling thread and must not destroy the context. The caller must serialize
+ * context close with opening the operation. The sink owns any rollback of data
+ * already accepted. */
+GETMEDIA_EXPORT getmedia_stream_status
+getmedia_download_to_sink(getmedia_context *context, const char *url,
+                          const getmedia_download_options *options,
+                          getmedia_download_sink_fn sink, void *sink_userdata);
 /* Synchronous bounded download. Path and URL are UTF-8. Writes to a unique
  * temporary file in the destination directory, then renames it over path on
  * success. Errors and callback cancellation remove the partial file and leave
