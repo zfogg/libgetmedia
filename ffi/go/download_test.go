@@ -3,6 +3,7 @@
 package libgetmedia
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,6 +14,18 @@ import (
 func TestDownloadFile(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
+		case "/checkpoint":
+			body := "complete"
+			var start, end int
+			if n, _ := fmt.Sscanf(r.Header.Get("Range"), "bytes=%d-%d", &start, &end); n != 2 || start < 0 || end < start || end >= len(body) {
+				http.Error(w, "bad range", 400)
+				return
+			}
+			w.Header().Set("ETag", `"v1"`)
+			w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/8", start, end))
+			w.WriteHeader(http.StatusPartialContent)
+			_, _ = w.Write([]byte(body[start : end+1]))
+			return
 		case "/probe":
 			if r.Header.Get("Range") != "bytes=0-0" {
 				http.Error(w, "bad range", 400)
@@ -67,6 +80,19 @@ func TestDownloadFile(t *testing.T) {
 	defer client.Close()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "media")
+	checkpointOptions := DefaultDownloadOptions()
+	checkpointOptions.Progress = func(uint64) bool { return false }
+	if err := client.DownloadCheckpointFile(server.URL+"/checkpoint", path, checkpointOptions); err == nil {
+		t.Fatal("checkpoint cancellation succeeded")
+	}
+	checkpointOptions.Progress = nil
+	if err := client.DownloadCheckpointFile(server.URL+"/checkpoint", path, checkpointOptions); err != nil {
+		t.Fatal(err)
+	}
+	checkpointResult, err := os.ReadFile(path)
+	if err != nil || string(checkpointResult) != "complete" {
+		t.Fatalf("checkpoint resume: %q %v", checkpointResult, err)
+	}
 	metadata, err := client.ProbeDownload(server.URL+"/probe", 5000)
 	if err != nil || metadata.TotalBytes != 8 || metadata.StrongETag != "\"\x80\"" {
 		t.Fatalf("probe: %#v %v", metadata, err)
