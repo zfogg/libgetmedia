@@ -1,0 +1,85 @@
+import asyncio
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import threading
+import time
+
+import pytest
+
+from getmedia import Client, StreamError
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == "/slow":
+            time.sleep(0.5)
+        if self.path == "/missing":
+            self.send_error(404)
+            return
+        body = bytes(range(251)) * 1000
+        try:
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def log_message(self, *_args):
+        pass
+
+
+@pytest.fixture
+def server():
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as http:
+        thread = threading.Thread(target=http.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield f"http://127.0.0.1:{http.server_port}"
+        finally:
+            http.shutdown()
+            thread.join()
+
+
+def test_stream_lifecycle_and_network_policy(server):
+    with Client() as client:
+        with client.open_stream(server) as stream:
+            with pytest.raises(StreamError) as error:
+                stream.read()
+            assert error.value.status == 5
+    with Client(allow_private_network=True) as client:
+        with client.open_stream(server, buffer_size=16384) as stream:
+            chunks = []
+            while chunk := stream.read(777):
+                chunks.append(chunk)
+            assert b"".join(chunks) == bytes(range(251)) * 1000
+        with client.open_stream(server + "/missing") as stream:
+            with pytest.raises(StreamError) as error:
+                stream.read()
+            assert error.value.status == 5
+        stream = client.open_stream(server + "/slow")
+        client.close()
+        with pytest.raises(StreamError) as error:
+            stream.read()
+        assert error.value.status == 3
+        stream.close()
+    with pytest.raises(ValueError, match="closed"):
+        client.open_stream(server)
+
+
+def test_async_iteration_and_cancel(server):
+    async def run():
+        async with Client(allow_private_network=True) as client:
+            async with client.open_stream(server, buffer_size=16384) as stream:
+                chunks = [chunk async for chunk in stream]
+                assert b"".join(chunks) == bytes(range(251)) * 1000
+            stream = client.open_stream(server + "/slow")
+            task = asyncio.create_task(stream.aread())
+            await asyncio.sleep(0.05)
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+            with pytest.raises(ValueError, match="closed"):
+                stream.read()
+            stream.close()
+
+    asyncio.run(run())

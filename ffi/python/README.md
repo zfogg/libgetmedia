@@ -1,5 +1,36 @@
 # Python bindings
 
+The experimental `Client` and `Stream` support direct HTTP(S) URLs when the
+native library is built with `GETMEDIA_EXPERIMENTAL_HTTP=ON`. The API remains
+under development and does not yet extract website media or parse manifests.
+
+```python
+from getmedia import Client
+
+with Client() as client, client.open_stream("https://example.com/video.mp4") as stream:
+    while chunk := stream.read(65536):
+        consume(chunk)
+```
+
+An async context and iteration interface is also available:
+
+```python
+async with Client() as client:
+    async with client.open_stream(url) as stream:
+        async for chunk in stream:
+            await consume(chunk)
+```
+
+Async reads run off the event loop. Cancelling a pending `aread()` closes the
+stream and waits for its native read to finish. Only one read may be active per
+stream. Streams and clients should be closed explicitly or with context
+managers. The default network policy rejects local and private destinations;
+`Client(allow_private_network=True)` is intended for trusted applications.
+HTTP redirects are not yet supported. Failures raise `StreamError`, whose
+`status` is the native status code.
+
+The template's prime example is still present while the project is migrated:
+
 Build the native shared library, then set `GETMEDIA_LIBRARY` to its full
 path. Run `uv sync --locked` to install the project and its test dependencies,
 then `uv run pytest` to run the test with two pytest-xdist workers.

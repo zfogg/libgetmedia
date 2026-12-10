@@ -88,6 +88,10 @@ void getmedia_stream_retain(getmedia_stream *stream) {
   gm_task_retain((gm_task *)stream);
 }
 
+void getmedia_stream_release(getmedia_stream *stream) {
+  gm_task_release((gm_task *)stream);
+}
+
 void getmedia_stream_close(getmedia_stream *stream) {
   gm_stream_close((gm_stream *)stream);
 }

@@ -155,6 +155,7 @@ if(GETMEDIA_BUILD_SHARED)
       getmedia_stream_open_url
       getmedia_stream_read
       getmedia_stream_retain
+      getmedia_stream_release
       getmedia_stream_close)
   endif()
   cmake_utils_assert_exports(

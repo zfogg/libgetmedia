@@ -54,6 +54,8 @@ GETMEDIA_EXPORT getmedia_stream_status getmedia_stream_open_url(
 GETMEDIA_EXPORT getmedia_stream_status getmedia_stream_read(
     getmedia_stream *stream, void *buffer, size_t capacity, size_t *read_count);
 GETMEDIA_EXPORT void getmedia_stream_retain(getmedia_stream *stream);
+/* Release a retained reference without cancelling. Close abandoned streams. */
+GETMEDIA_EXPORT void getmedia_stream_release(getmedia_stream *stream);
 /* Cancels outstanding work, wakes blocked readers and releases one reference.
  * NULL is accepted. Synchronize use of a particular reference with its close.
  */

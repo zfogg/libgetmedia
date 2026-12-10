@@ -90,9 +90,7 @@ class Primes(Iterator[int]):
         if not self._handle:
             raise StopIteration
         value = ctypes.c_uint64()
-        status = self._library.getmedia_iterator_next(
-            self._handle, ctypes.byref(value)
-        )
+        status = self._library.getmedia_iterator_next(self._handle, ctypes.byref(value))
         if status == 3:
             self.close()
             raise StopIteration
@@ -114,3 +112,6 @@ class Primes(Iterator[int]):
 
     def __del__(self) -> None:
         self.close()
+
+
+from .stream import Client, Stream, StreamError  # noqa: E402

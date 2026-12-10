@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "libgetmedia-python"
 version = "0.1.0"
-description = "Python bindings for the libgetmedia prime sieve"
+description = "Python bindings for the libgetmedia native media SDK"
 requires-python = ">=3.11"
 
 [dependency-groups]
