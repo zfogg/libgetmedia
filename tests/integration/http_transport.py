@@ -82,6 +82,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
             body = b"second-"
         elif self.path == "/hls/video/02":
             body = b"third"
+        elif self.path == "/api/v1/videos/12345678-1234-1234-1234-123456789abc":
+            body = (
+                b'{"uuid":"12345678-1234-1234-1234-123456789abc",'
+                b'"name":"PeerTube \\u2603", "description":"A video",'
+                b'"files":[{"fileUrl":"/movie.mp4"},{"fileUrl":"/movie.mp4"},'
+                b'{"fileUrl":"file:///secret"}],'
+                b'"streamingPlaylists":[{"playlistUrl":"/hls/list"}]}'
+            )
+        elif self.path == "/api/v1/videos/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa":
+            self.send_error(404)
+            return
+        elif self.path == "/w/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa":
+            body = b"<html><title>Fallback page</title><video src='/movie.mp4'></video></html>"
         elif self.path == "/page":
             body = (
                 b"<!doctype html><html><head><title>Fallback</title>"

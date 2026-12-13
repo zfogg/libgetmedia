@@ -2,7 +2,7 @@
 
 The experimental `Client` and `Stream` support direct HTTP(S) URLs when the
 native library is built with `GETMEDIA_EXPERIMENTAL_HTTP=ON`. The API remains
-under development and supports generic HTML discovery, not website-specific extraction.
+under development and supports generic HTML discovery and public PeerTube watch pages.
 
 `client.extract(url)` returns a detached immutable `Media` snapshot for direct
 media URLs and basic HTML Open Graph or video/audio source tags. Extraction is

@@ -24,6 +24,12 @@ int main(int argc, char **argv) {
   CHECK(getmedia_extract_url(context, blocked_page, 5000, &blocked_media) ==
             GETMEDIA_STREAM_NETWORK_ERROR &&
         !blocked_media);
+  CHECK(snprintf(blocked_page, sizeof(blocked_page),
+                 "%sw/12345678-1234-1234-1234-123456789abc",
+                 argv[1]) < (int)sizeof(blocked_page));
+  CHECK(getmedia_extract_url(context, blocked_page, 5000, &blocked_media) ==
+            GETMEDIA_STREAM_NETWORK_ERROR &&
+        !blocked_media);
   getmedia_stream *stream = NULL;
   CHECK(getmedia_stream_open_url(context, argv[1], 5000, 16384, &stream) ==
         GETMEDIA_STREAM_OK);
@@ -63,6 +69,24 @@ int main(int argc, char **argv) {
   CHECK(getmedia_media_title(direct) == NULL &&
         getmedia_media_format_count(direct) == 1);
   getmedia_media_release(direct);
+  CHECK(snprintf(page, sizeof(page),
+                 "%svideos/watch/12345678-1234-1234-1234-123456789abc?x=1",
+                 argv[1]) < (int)sizeof(page));
+  getmedia_media *peer = NULL;
+  CHECK(getmedia_extract_url(context, page, 5000, &peer) == GETMEDIA_STREAM_OK);
+  CHECK(!strcmp(getmedia_media_title(peer), "PeerTube \xe2\x98\x83"));
+  CHECK(!strcmp(getmedia_media_description(peer), "A video"));
+  CHECK(getmedia_media_format_count(peer) == 2);
+  CHECK(getmedia_media_format_transport(peer, 0) == GETMEDIA_FORMAT_DIRECT);
+  CHECK(getmedia_media_format_transport(peer, 1) == GETMEDIA_FORMAT_HLS);
+  CHECK(strstr(getmedia_media_format_url(peer, 1), "/hls/list") != NULL);
+  getmedia_media_release(peer);
+  CHECK(snprintf(page, sizeof(page), "%sw/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+                 argv[1]) < (int)sizeof(page));
+  CHECK(getmedia_extract_url(context, page, 5000, &peer) == GETMEDIA_STREAM_OK);
+  CHECK(!strcmp(getmedia_media_title(peer), "Fallback page"));
+  CHECK(getmedia_media_format_count(peer) == 1);
+  getmedia_media_release(peer);
   CHECK(getmedia_stream_open_url(context, argv[1], 5000, 16384, &stream) ==
         GETMEDIA_STREAM_OK);
   size_t total = 0;

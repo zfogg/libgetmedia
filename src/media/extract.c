@@ -1,4 +1,5 @@
 #include "context.h"
+#include "peertube.h"
 #include <getmedia/media.h>
 #include <libxml/HTMLparser.h>
 #include <libxml/tree.h>
@@ -107,8 +108,8 @@ int getmedia_media_format_transport(const getmedia_media *m, size_t i) {
   return m && i < m->count ? m->formats[i].transport : -1;
 }
 
-static getmedia_stream_status add_format(getmedia_media *media,
-                                         const char *candidate) {
+static getmedia_stream_status
+add_format_kind(getmedia_media *media, const char *candidate, int forced_kind) {
   int kind;
   char *url = resolve_url(media->source, candidate, &kind);
   if (!url)
@@ -129,9 +130,15 @@ static getmedia_stream_status add_format(getmedia_media *media,
     return GETMEDIA_STREAM_INTERNAL_ERROR;
   }
   media->formats = next;
-  media->formats[media->count++] =
-      (format){url, kind < 0 ? GETMEDIA_FORMAT_DIRECT : kind};
+  media->formats[media->count++] = (format){
+      url, forced_kind >= 0 ? forced_kind
+                            : (kind < 0 ? GETMEDIA_FORMAT_DIRECT : kind)};
   return GETMEDIA_STREAM_OK;
+}
+
+static getmedia_stream_status add_format(getmedia_media *media,
+                                         const char *candidate) {
+  return add_format_kind(media, candidate, -1);
 }
 
 static getmedia_stream_status set_text(char **target, const xmlChar *value,
@@ -144,6 +151,18 @@ static getmedia_stream_status set_text(char **target, const xmlChar *value,
   free(*target);
   *target = copy;
   return GETMEDIA_STREAM_OK;
+}
+
+static getmedia_stream_status peertube_text(void *user, const char *value,
+                                            int description) {
+  getmedia_media *media = user;
+  return set_text(description ? &media->description : &media->title,
+                  (const xmlChar *)value, 0);
+}
+
+static getmedia_stream_status peertube_format(void *user, const char *value,
+                                              int transport) {
+  return add_format_kind(user, value, transport);
 }
 
 static getmedia_stream_status walk(getmedia_media *media, xmlNode *node) {
@@ -223,9 +242,28 @@ getmedia_stream_status getmedia_extract_url(getmedia_context *context,
   } else {
     unsigned char *bytes = NULL;
     size_t length = 0;
-    status =
-        gm_fetch_bounded(context, media->source, timeout_ms, &bytes, &length);
-    if (status == GETMEDIA_STREAM_OK) {
+    char *api_url = NULL;
+    int matched = gm_peertube_api_url(media->source, &api_url);
+    int recognized = 0;
+    status = matched < 0 ? GETMEDIA_STREAM_INTERNAL_ERROR : GETMEDIA_STREAM_OK;
+    if (matched > 0) {
+      status = gm_fetch_bounded(context, api_url, timeout_ms, &bytes, &length);
+      curl_free(api_url);
+      if (status == GETMEDIA_STREAM_OK)
+        status = gm_peertube_parse(bytes, length, media, peertube_text,
+                                   peertube_format, &recognized);
+      free(bytes);
+      bytes = NULL;
+      length = 0;
+      /* A matching path on an unrelated site can return 404. Preserve the
+       * generic page extractor for that case, but propagate other errors. */
+      if (status == GETMEDIA_STREAM_NETWORK_ERROR)
+        status = GETMEDIA_STREAM_OK;
+    }
+    if (status == GETMEDIA_STREAM_OK && !recognized)
+      status =
+          gm_fetch_bounded(context, media->source, timeout_ms, &bytes, &length);
+    if (status == GETMEDIA_STREAM_OK && !recognized) {
       htmlDocPtr doc = htmlReadMemory(
           (const char *)bytes, (int)length, media->source, "UTF-8",
           HTML_PARSE_NONET | HTML_PARSE_NODEFDTD | HTML_PARSE_NOERROR |

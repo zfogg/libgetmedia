@@ -83,6 +83,17 @@ and context manager; `nth(1001)` returns `7927`. The tests use pytest-xdist.
 Enable `GETMEDIA_BUILD_PYTHON=ON` to add the `python-test` target and CTest
 integration; it requires the shared library and uv.
 
+## Supported sites
+
+With `GETMEDIA_EXPERIMENTAL_HTTP=ON`, public PeerTube `/w/<id>` and
+`/videos/watch/<id>` URLs use the instance's public video API to discover
+metadata, direct files and HLS playlists. The existing generic extractor handles
+direct media URLs and ordinary HTML media metadata. Authenticated, private and
+DRM-protected video extraction is not supported. The HTTP-enabled build fetches
+pinned yyjson source into the dependency cache for JSON parsing; offline builds
+require that source to be cached. See the
+[PeerTube API documentation](https://docs.joinpeertube.org/api-rest-reference/api/operations/getvideos.html).
+
 ## Install and consume
 
 `make install PREFIX=/path/to/prefix` installs the selected libraries, public

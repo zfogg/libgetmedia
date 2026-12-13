@@ -30,7 +30,7 @@ and static SegmentList or bounded timeline DASH are supported.
 closed concurrently with a read. Context cancellation closes the stream and
 wakes pending reads. Local and private network destinations require an explicit
 opt-in to `NewClient`. Generic HTML discovery is available; redirects and
-site-specific extraction are not yet supported.
+other site-specific extractors are not yet supported; public PeerTube watch pages are supported.
 The API is experimental and will evolve with the native SDK.
 
 `OpenSeekable` provides `io.ReadSeekCloser` for a direct URL with a strong ETag

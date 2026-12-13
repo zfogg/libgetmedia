@@ -26,7 +26,7 @@ experimental interface is blocking. HLS supports unencrypted VOD media,
 selected master playlists and live media playlists with a stable initialization
 map and media sequence; DASH supports a single representation from a static
 SegmentList or bounded timeline MPD. Manifest opening blocks. Generic HTML
-discovery is available; site-specific extraction and asynchronous Rust APIs
+discovery is available; public PeerTube watch pages are supported; asynchronous Rust APIs
 remain to be implemented. `open_seekable_stream` implements `Read` and `Seek`
 for direct URLs with a strong ETag and known length. `download_checkpoint_file`
 maintains a resumable checkpoint for such URLs.

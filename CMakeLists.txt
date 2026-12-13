@@ -85,6 +85,25 @@ set(GETMEDIA_LIBRARY_NAME "getmedia"
     CACHE STRING "Native library artifact name")
 set(GETMEDIA_CLI_NAME "getmedia" CACHE STRING "CLI executable name")
 include(cmake/CompilerOptions.cmake)
+if(GETMEDIA_EXPERIMENTAL_HTTP)
+  include(cmake/YYJSON.cmake)
+  add_library(getmedia-yyjson OBJECT "${GETMEDIA_YYJSON_SOURCE}/src/yyjson.c")
+  getmedia_configure_target(getmedia-yyjson)
+  set_target_properties(
+    getmedia-yyjson
+    PROPERTIES POSITION_INDEPENDENT_CODE YES C_VISIBILITY_PRESET hidden)
+  target_include_directories(
+    getmedia-yyjson
+    PRIVATE "${GETMEDIA_YYJSON_SOURCE}/src")
+  target_compile_definitions(
+    getmedia-yyjson
+    PRIVATE YYJSON_DISABLE_WRITER=1 YYJSON_READER_DEPTH_LIMIT=64)
+  if(MSVC)
+    target_compile_options(getmedia-yyjson PRIVATE /WX-)
+  else()
+    target_compile_options(getmedia-yyjson PRIVATE -Wno-error)
+  endif()
+endif()
 include(cmake/RecastHost.cmake)
 if(NOT GETMEDIA_BUILD_SHARED AND NOT GETMEDIA_BUILD_STATIC)
   message(
@@ -122,9 +141,14 @@ function(getmedia_library target kind exported)
         src/media/hls/live.c
         src/media/dash/manifest.c
         src/media/extract.c
+        src/media/peertube.c
+        $<TARGET_OBJECTS:getmedia-yyjson>
         src/media/checkpoint.c
         src/media/seek.c
         src/media/download.c)
+    target_include_directories(
+      ${target}
+      PRIVATE "${GETMEDIA_YYJSON_SOURCE}/src")
     target_link_libraries(
       ${target}
       PRIVATE
@@ -478,6 +502,10 @@ install(
   DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
   PATTERN "getmedia" EXCLUDE)
 if(GETMEDIA_EXPERIMENTAL_HTTP)
+  install(
+    FILES "${GETMEDIA_YYJSON_SOURCE}/LICENSE"
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/libgetmedia"
+    RENAME yyjson-LICENSE)
   install(
     DIRECTORY include/getmedia
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
