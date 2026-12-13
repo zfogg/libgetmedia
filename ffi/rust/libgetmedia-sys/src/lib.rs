@@ -26,34 +26,28 @@ extern "C" {
     ) -> c_int;
 }
 
-#[cfg(feature = "experimental-http")]
 #[repr(C)]
 pub struct ContextHandle {
     _private: [u8; 0],
 }
-#[cfg(feature = "experimental-http")]
 #[repr(C)]
 pub struct StreamHandle {
     _private: [u8; 0],
 }
-#[cfg(feature = "experimental-http")]
 #[repr(C)]
 pub struct SeekableStreamHandle {
     _private: [u8; 0],
 }
-#[cfg(feature = "experimental-http")]
 #[repr(C)]
 pub struct SegmentedStreamHandle {
     _private: [u8; 0],
 }
-#[cfg(feature = "experimental-http")]
 #[repr(C)]
 pub struct ContextOptions {
     pub struct_size: u32,
     pub allow_private_network: u32,
 }
 
-#[cfg(feature = "experimental-http")]
 #[repr(C)]
 pub struct DownloadOptions {
     pub struct_size: u32,
@@ -66,7 +60,6 @@ pub struct DownloadOptions {
     pub userdata: *mut std::ffi::c_void,
 }
 
-#[cfg(feature = "experimental-http")]
 #[repr(C)]
 pub struct DownloadMetadata {
     pub struct_size: u32,
@@ -74,7 +67,6 @@ pub struct DownloadMetadata {
     pub strong_etag: [c_char; 1025],
 }
 
-#[cfg(feature = "experimental-http")]
 extern "C" {
     pub fn getmedia_context_options_init(options: *mut ContextOptions);
     pub fn getmedia_context_create(

@@ -1,7 +1,6 @@
 # Python bindings
 
-The experimental `Client` and `Stream` support direct HTTP(S) URLs when the
-native library is built with `GETMEDIA_EXPERIMENTAL_HTTP=ON`. The API remains
+The `Client` and `Stream` support direct HTTP(S) URLs. The API remains
 under development and supports generic HTML discovery and public PeerTube watch pages.
 
 `client.extract(url)` returns a detached immutable `Media` snapshot for direct

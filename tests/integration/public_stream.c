@@ -81,11 +81,26 @@ int main(int argc, char **argv) {
   CHECK(getmedia_media_format_transport(peer, 1) == GETMEDIA_FORMAT_HLS);
   CHECK(strstr(getmedia_media_format_url(peer, 1), "/hls/list") != NULL);
   getmedia_media_release(peer);
+  CHECK(snprintf(page, sizeof(page), "%sw/23456789ABCDEFGHJKLMNP", argv[1]) <
+        (int)sizeof(page));
+  CHECK(getmedia_extract_url(context, page, 5000, &peer) == GETMEDIA_STREAM_OK);
+  CHECK(getmedia_media_format_count(peer) == 2);
+  getmedia_media_release(peer);
+  CHECK(snprintf(page, sizeof(page), "%sw/gggggggg-gggg-gggg-gggg-gggggggggggg",
+                 argv[1]) < (int)sizeof(page));
+  CHECK(getmedia_extract_url(context, page, 5000, &peer) == GETMEDIA_STREAM_OK);
+  CHECK(!strcmp(getmedia_media_title(peer), "Non-PeerTube path"));
+  getmedia_media_release(peer);
   CHECK(snprintf(page, sizeof(page), "%sw/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
                  argv[1]) < (int)sizeof(page));
   CHECK(getmedia_extract_url(context, page, 5000, &peer) == GETMEDIA_STREAM_OK);
   CHECK(!strcmp(getmedia_media_title(peer), "Fallback page"));
   CHECK(getmedia_media_format_count(peer) == 1);
+  getmedia_media_release(peer);
+  CHECK(snprintf(page, sizeof(page), "%sw/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+                 argv[1]) < (int)sizeof(page));
+  CHECK(getmedia_extract_url(context, page, 5000, &peer) == GETMEDIA_STREAM_OK);
+  CHECK(!strcmp(getmedia_media_title(peer), "Malformed API fallback"));
   getmedia_media_release(peer);
   CHECK(getmedia_stream_open_url(context, argv[1], 5000, 16384, &stream) ==
         GETMEDIA_STREAM_OK);

@@ -35,3 +35,5 @@ exhaust memory before reaching the `uint64_t` limit; the API reports errors.
 
 See the [repository README](https://github.com/zfogg/libgetmedia#readme) for
 setup, installation, examples and command-line usage.
+
+For site support, see the [built-in extractor interface](extractors.md).

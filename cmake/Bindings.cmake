@@ -31,12 +31,10 @@ if(WIN32
   set(binding_pc_cflags "")
 endif()
 set(binding_pc_requires "")
-if(GETMEDIA_EXPERIMENTAL_HTTP)
-  set(binding_pc_requires "Requires: libcurl >= 7.85.0, libuv, libxml-2.0")
-  if(GETMEDIA_ENABLE_FFMPEG)
-    string(APPEND binding_pc_requires
-           ", libavformat, libavcodec, libavutil, libswresample")
-  endif()
+set(binding_pc_requires "Requires: libcurl >= 7.85.0, libuv, libxml-2.0")
+if(GETMEDIA_ENABLE_FFMPEG)
+  string(APPEND binding_pc_requires
+         ", libavformat, libavcodec, libavutil, libswresample")
 endif()
 file(
   GENERATE
@@ -78,7 +76,6 @@ foreach(language IN ITEMS RUST GO PYTHON)
       find_program(GETMEDIA_CARGO cargo REQUIRED)
     elseif(language STREQUAL "GO")
       find_program(GETMEDIA_GO go REQUIRED)
-      find_program(GETMEDIA_PKG_CONFIG pkg-config REQUIRED)
     else()
       find_program(GETMEDIA_UV uv REQUIRED)
     endif()
@@ -102,10 +99,7 @@ foreach(language IN ITEMS RUST GO PYTHON)
         "${DEPENDENCY_CACHE_SRC_DIR}"
         --build-cache
         "${DEPENDENCY_CACHE_BUILD_DIR}")
-    if(GETMEDIA_EXPERIMENTAL_HTTP)
-      list(APPEND binding_command --experimental-http)
-    endif()
-    if(GETMEDIA_EXPERIMENTAL_HTTP AND GETMEDIA_ENABLE_FFMPEG)
+    if(GETMEDIA_ENABLE_FFMPEG)
       list(APPEND binding_command --ffmpeg)
     endif()
     add_custom_target(

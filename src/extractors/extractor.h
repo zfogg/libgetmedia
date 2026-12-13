@@ -1,0 +1,33 @@
+#ifndef GETMEDIA_INTERNAL_EXTRACTOR_H
+#define GETMEDIA_INTERNAL_EXTRACTOR_H
+
+#include <getmedia/stream.h>
+#include <stddef.h>
+
+/* All callbacks run synchronously. The host owns user; returned fetch buffers
+ * belong to the caller and must be freed. Text and format strings are borrowed
+ * only for the callback. Fetch applies the context's network policy, timeout,
+ * cancellation and one-MiB response limit. */
+typedef struct gm_extractor_host {
+  void *user;
+  getmedia_stream_status (*fetch)(void *user, const char *url,
+                                  unsigned char **data, size_t *length);
+  getmedia_stream_status (*text)(void *user, const char *value,
+                                 int description);
+  getmedia_stream_status (*format)(void *user, const char *url, int transport);
+} gm_extractor_host;
+
+typedef struct gm_extractor {
+  const char *name;
+  /* Match is side-effect free: 1 matches, 0 declines, -1 signals failure. */
+  int (*match)(const char *source);
+  /* Set handled only after recognizing a response. An unhandled extractor must
+   * not emit metadata or formats. Errors abort extraction; the host discards
+   * partial output. All inputs and the host are borrowed for this call. */
+  getmedia_stream_status (*extract)(const gm_extractor_host *host,
+                                    const char *source, int *handled);
+} gm_extractor;
+
+extern const gm_extractor gm_peertube_extractor;
+extern const gm_extractor gm_generic_extractor;
+#endif

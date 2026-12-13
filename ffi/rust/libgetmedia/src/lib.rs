@@ -4,11 +4,9 @@ use std::{error::Error, ffi::CStr, fmt, ptr::NonNull};
 
 #[cfg(feature = "ffmpeg")]
 mod ffmpeg;
-#[cfg(feature = "experimental-http")]
 mod stream;
 #[cfg(feature = "ffmpeg")]
 pub use ffmpeg::{convert_audio_to_wav, merge_files, remux_file};
-#[cfg(feature = "experimental-http")]
 pub use stream::{
     Client, DownloadMetadata, DownloadOptions, DownloadTransport, SeekableStream, Stream,
     StreamError,

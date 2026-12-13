@@ -1,8 +1,7 @@
 # Go bindings
 
-The experimental direct HTTP stream API requires a native SDK built with
-`GETMEDIA_EXPERIMENTAL_HTTP=ON` and the `getmedia_experimental` Go build tag.
-Install the SDK and set `PKG_CONFIG_PATH` to its pkg-config directory.
+The HTTP stream API is available by default. Install the native SDK and set
+`PKG_CONFIG_PATH` to its pkg-config directory.
 
 ```go
 client, err := libgetmedia.NewClient(false)
@@ -36,10 +35,8 @@ The API is experimental and will evolve with the native SDK.
 `OpenSeekable` provides `io.ReadSeekCloser` for a direct URL with a strong ETag
 and known length. `DownloadCheckpointFile` maintains a resumable checkpoint.
 For local remuxing and video/audio track merging, enable native FFmpeg support
-and build Go with both `getmedia_experimental` and `getmedia_ffmpeg` tags; use
+and build Go with the `getmedia_ffmpeg` tag; use
 `RemuxFile` or `MergeFiles`. `ConvertAudioToWAV` decodes a local audio track to
 16-bit PCM WAV.
 
-Run `go test -race -tags getmedia_experimental ./...` against an installed
-experimental SDK. Without the build tag, the template prime example remains
-available while the repository is migrated.
+Run `go test -race ./...` against an installed SDK.

@@ -56,7 +56,7 @@ jobs:
       - name: Install native documentation tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y doxygen clang lld pkg-config
+          sudo apt-get install -y doxygen clang lld pkg-config libcurl4-openssl-dev libuv1-dev libxml2-dev
           python scripts/install-ci-tools.py
       - name: Build and validate the integrated site
         env:

@@ -1,8 +1,6 @@
+#include "../extractors/extractor.h"
 #include "context.h"
-#include "peertube.h"
 #include <getmedia/media.h>
-#include <libxml/HTMLparser.h>
-#include <libxml/tree.h>
 #include <limits.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,7 +13,6 @@ struct getmedia_media {
   char *source, *title, *description;
   format *formats;
   size_t count;
-  int og_title;
 };
 
 static char *copy_string(const char *value) {
@@ -141,81 +138,42 @@ static getmedia_stream_status add_format(getmedia_media *media,
   return add_format_kind(media, candidate, -1);
 }
 
-static getmedia_stream_status set_text(char **target, const xmlChar *value,
-                                       int replace) {
-  if (!value || (*target && !replace))
-    return GETMEDIA_STREAM_OK;
-  char *copy = copy_string((const char *)value);
+typedef struct extraction_call {
+  getmedia_context *context;
+  getmedia_media *media;
+  uint32_t timeout_ms;
+} extraction_call;
+
+static getmedia_stream_status extractor_fetch(void *user, const char *url,
+                                              unsigned char **data,
+                                              size_t *length) {
+  extraction_call *call = user;
+  return gm_fetch_bounded(call->context, url, call->timeout_ms, data, length);
+}
+static getmedia_stream_status extractor_text(void *user, const char *value,
+                                             int description) {
+  extraction_call *call = user;
+  if (!value || (description != 0 && description != 1))
+    return GETMEDIA_STREAM_INVALID_ARGUMENT;
+  char **target = description ? &call->media->description : &call->media->title;
+  char *copy = copy_string(value);
   if (!copy)
     return GETMEDIA_STREAM_INTERNAL_ERROR;
   free(*target);
   *target = copy;
   return GETMEDIA_STREAM_OK;
 }
-
-static getmedia_stream_status peertube_text(void *user, const char *value,
-                                            int description) {
-  getmedia_media *media = user;
-  return set_text(description ? &media->description : &media->title,
-                  (const xmlChar *)value, 0);
+static getmedia_stream_status extractor_format(void *user, const char *value,
+                                               int transport) {
+  extraction_call *call = user;
+  if (!value ||
+      (transport != -1 && transport != GETMEDIA_FORMAT_DIRECT &&
+       transport != GETMEDIA_FORMAT_HLS && transport != GETMEDIA_FORMAT_DASH))
+    return GETMEDIA_STREAM_INVALID_ARGUMENT;
+  return add_format_kind(call->media, value, transport);
 }
-
-static getmedia_stream_status peertube_format(void *user, const char *value,
-                                              int transport) {
-  return add_format_kind(user, value, transport);
-}
-
-static getmedia_stream_status walk(getmedia_media *media, xmlNode *node) {
-  for (xmlNode *p = node; p; p = p->next) {
-    if (p->type == XML_ELEMENT_NODE) {
-      getmedia_stream_status status = GETMEDIA_STREAM_OK;
-      if (xmlStrEqual(p->name, BAD_CAST "title") && !media->og_title) {
-        xmlChar *value = xmlNodeGetContent(p);
-        status = set_text(&media->title, value, 0);
-        xmlFree(value);
-      } else if (xmlStrEqual(p->name, BAD_CAST "meta")) {
-        xmlChar *key = xmlGetProp(p, BAD_CAST "property");
-        if (!key)
-          key = xmlGetProp(p, BAD_CAST "name");
-        xmlChar *value = xmlGetProp(p, BAD_CAST "content");
-        if (key && value && !xmlStrcasecmp(key, BAD_CAST "og:title")) {
-          status = set_text(&media->title, value, !media->og_title);
-          media->og_title = 1;
-        } else if (key && value &&
-                   (!xmlStrcasecmp(key, BAD_CAST "og:description") ||
-                    !xmlStrcasecmp(key, BAD_CAST "description"))) {
-          status = set_text(&media->description, value, 0);
-        } else if (key && value &&
-                   (!xmlStrcasecmp(key, BAD_CAST "og:video") ||
-                    !xmlStrcasecmp(key, BAD_CAST "og:video:url") ||
-                    !xmlStrcasecmp(key, BAD_CAST "og:video:secure_url") ||
-                    !xmlStrcasecmp(key, BAD_CAST "og:audio") ||
-                    !xmlStrcasecmp(key, BAD_CAST "twitter:player:stream"))) {
-          status = add_format(media, (const char *)value);
-        }
-        xmlFree(key);
-        xmlFree(value);
-      } else if (xmlStrEqual(p->name, BAD_CAST "video") ||
-                 xmlStrEqual(p->name, BAD_CAST "audio") ||
-                 (xmlStrEqual(p->name, BAD_CAST "source") && p->parent &&
-                  (xmlStrEqual(p->parent->name, BAD_CAST "video") ||
-                   xmlStrEqual(p->parent->name, BAD_CAST "audio")))) {
-        xmlChar *value = xmlGetProp(p, BAD_CAST "src");
-        if (value && *value)
-          status = add_format(media, (const char *)value);
-        xmlFree(value);
-      }
-      if (status != GETMEDIA_STREAM_OK)
-        return status;
-    }
-    if (p->children) {
-      getmedia_stream_status status = walk(media, p->children);
-      if (status != GETMEDIA_STREAM_OK)
-        return status;
-    }
-  }
-  return GETMEDIA_STREAM_OK;
-}
+static const gm_extractor *const extractors[] = {&gm_peertube_extractor,
+                                                 &gm_generic_extractor};
 
 getmedia_stream_status getmedia_extract_url(getmedia_context *context,
                                             const char *url,
@@ -240,42 +198,24 @@ getmedia_stream_status getmedia_extract_url(getmedia_context *context,
   if (kind >= 0) {
     status = add_format(media, media->source);
   } else {
-    unsigned char *bytes = NULL;
-    size_t length = 0;
-    char *api_url = NULL;
-    int matched = gm_peertube_api_url(media->source, &api_url);
     int recognized = 0;
-    status = matched < 0 ? GETMEDIA_STREAM_INTERNAL_ERROR : GETMEDIA_STREAM_OK;
-    if (matched > 0) {
-      status = gm_fetch_bounded(context, api_url, timeout_ms, &bytes, &length);
-      curl_free(api_url);
-      if (status == GETMEDIA_STREAM_OK)
-        status = gm_peertube_parse(bytes, length, media, peertube_text,
-                                   peertube_format, &recognized);
-      free(bytes);
-      bytes = NULL;
-      length = 0;
-      /* A matching path on an unrelated site can return 404. Preserve the
-       * generic page extractor for that case, but propagate other errors. */
-      if (status == GETMEDIA_STREAM_NETWORK_ERROR)
-        status = GETMEDIA_STREAM_OK;
+    extraction_call call = {context, media, timeout_ms};
+    gm_extractor_host host = {&call, extractor_fetch, extractor_text,
+                              extractor_format};
+    status = GETMEDIA_STREAM_OK;
+    for (size_t i = 0; i < sizeof(extractors) / sizeof(extractors[0]); ++i) {
+      int matched = extractors[i]->match(media->source);
+      if (matched < 0) {
+        status = GETMEDIA_STREAM_INTERNAL_ERROR;
+        break;
+      }
+      if (matched)
+        status = extractors[i]->extract(&host, media->source, &recognized);
+      if (status != GETMEDIA_STREAM_OK || recognized)
+        break;
     }
     if (status == GETMEDIA_STREAM_OK && !recognized)
-      status =
-          gm_fetch_bounded(context, media->source, timeout_ms, &bytes, &length);
-    if (status == GETMEDIA_STREAM_OK && !recognized) {
-      htmlDocPtr doc = htmlReadMemory(
-          (const char *)bytes, (int)length, media->source, "UTF-8",
-          HTML_PARSE_NONET | HTML_PARSE_NODEFDTD | HTML_PARSE_NOERROR |
-              HTML_PARSE_NOWARNING);
-      if (!doc)
-        status = GETMEDIA_STREAM_INVALID_ARGUMENT;
-      else {
-        status = walk(media, xmlDocGetRootElement(doc));
-        xmlFreeDoc(doc);
-      }
-    }
-    free(bytes);
+      status = GETMEDIA_STREAM_UNSUPPORTED;
   }
   if (status == GETMEDIA_STREAM_OK && !media->count)
     status = GETMEDIA_STREAM_UNSUPPORTED;

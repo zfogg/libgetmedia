@@ -11,7 +11,8 @@ Clone [the repository](https://github.com/zfogg/libgetmedia) with submodules, th
 ## Build and test
 
 Prerequisites include Git, CMake 4.5 or later, Ninja, Clang, a supported linker,
-Python 3, Cargo for the Raplace host tool, and dprint. Windows Clang requires a
+pkg-config, libcurl 7.85 or later, libuv, libxml2, Python 3, Cargo for the
+Raplace host tool, and dprint. The HTTP and media APIs are always built. Windows Clang requires a
 Windows SDK and MSVC-compatible runtime; run from an environment where those
 tools are available. `make setup` validates required tools and uses repository-
 local hooks. Its PowerShell equivalent is `scripts/install-deps.ps1`; use
@@ -85,7 +86,7 @@ integration; it requires the shared library and uv.
 
 ## Supported sites
 
-With `GETMEDIA_EXPERIMENTAL_HTTP=ON`, public PeerTube `/w/<id>` and
+Public PeerTube `/w/<id>` and
 `/videos/watch/<id>` URLs use the instance's public video API to discover
 metadata, direct files and HLS playlists. The existing generic extractor handles
 direct media URLs and ordinary HTML media metadata. Authenticated, private and
@@ -93,6 +94,7 @@ DRM-protected video extraction is not supported. The HTTP-enabled build fetches
 pinned yyjson source into the dependency cache for JSON parsing; offline builds
 require that source to be cached. See the
 [PeerTube API documentation](https://docs.joinpeertube.org/api-rest-reference/api/operations/getvideos.html).
+See [the extractor interface](docs/extractors.md) for adding support for a site.
 
 ## Install and consume
 
@@ -140,8 +142,7 @@ clean-deps` explicitly removes the entire dependency cache. Compiler caching
 uses the shared cmake-utils launcher, preferring sccache to ccache.
 
 On Linux, the build prefers mold when available and respects an explicit
-`CMAKE_LINKER_TYPE`. `make cache-check` verifies compiler cache hits; set
-`GETMEDIA_CACHE_CHECK_EXPERIMENTAL=1` to include the media sources. sccache's
+`CMAKE_LINKER_TYPE`. `make cache-check` verifies compiler cache hits, including the media sources. sccache's
 distributed ThinLTO backend caching requires compatible Clang and LLD, rather
 than mold. With those tools and an sccache supporting `--dtlto`, run
 `make cache-link-check` to verify LLVM IR backend hits during a clean relink.
@@ -149,14 +150,13 @@ This caches link-time compilation, not the final linked binary.
 
 `GETMEDIA_ENABLE_FFMPEG=ON` enables experimental local-file remuxing, track
 merging and audio conversion through libavformat, libavcodec, libavutil and
-libswresample. It currently requires
-`GETMEDIA_EXPERIMENTAL_HTTP=ON`; builds without the option do not link FFmpeg.
+libswresample. FFmpeg support is optional.
 The remux and merge APIs require an explicit MP4, Matroska or WebM container
 and copy tracks without transcoding. The conversion API decodes one audio track
 to 16-bit PCM WAV, retaining its sample rate and channels. The FFmpeg build configuration
 determines the dependency's licensing terms.
 
-With `GETMEDIA_EXPERIMENTAL_HTTP=ON`, `getmedia_download_to_sink` delivers
+`getmedia_download_to_sink` delivers
 ordered direct, HLS or DASH media bytes to a caller-provided callback without a
 temporary file. The callback consumes each borrowed buffer before returning;
 it can stop the operation with an error. The caller controls any rollback of

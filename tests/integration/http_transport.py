@@ -82,17 +82,27 @@ class Handler(http.server.BaseHTTPRequestHandler):
             body = b"second-"
         elif self.path == "/hls/video/02":
             body = b"third"
-        elif self.path == "/api/v1/videos/12345678-1234-1234-1234-123456789abc":
+        elif self.path in (
+            "/api/v1/videos/12345678-1234-1234-1234-123456789abc",
+            "/api/v1/videos/23456789ABCDEFGHJKLMNP",
+        ):
             body = (
                 b'{"uuid":"12345678-1234-1234-1234-123456789abc",'
                 b'"name":"PeerTube \\u2603", "description":"A video",'
                 b'"files":[{"fileUrl":"/movie.mp4"},{"fileUrl":"/movie.mp4"},'
                 b'{"fileUrl":"file:///secret"}],'
-                b'"streamingPlaylists":[{"playlistUrl":"/hls/list"}]}'
+                b'"streamingPlaylists":[{"type":1,"playlistUrl":"/hls/list"},'
+                b'{"type":2,"playlistUrl":"/unknown"}]}'
             )
         elif self.path == "/api/v1/videos/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa":
             self.send_error(404)
             return
+        elif self.path == "/api/v1/videos/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb":
+            body = b'{"uuid":"not-a-uuid","name":"Not PeerTube","files":[]}'
+        elif self.path == "/w/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb":
+            body = b"<html><title>Malformed API fallback</title><video src='/movie.mp4'></video></html>"
+        elif self.path == "/w/gggggggg-gggg-gggg-gggg-gggggggggggg":
+            body = b"<html><title>Non-PeerTube path</title><video src='/movie.mp4'></video></html>"
         elif self.path == "/w/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa":
             body = b"<html><title>Fallback page</title><video src='/movie.mp4'></video></html>"
         elif self.path == "/page":

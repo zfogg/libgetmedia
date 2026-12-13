@@ -1,7 +1,8 @@
-#include "peertube.h"
+#include "extractor.h"
 #include <curl/curl.h>
 #include <getmedia/media.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <yyjson.h>
 
@@ -11,14 +12,23 @@ static int identifier_valid(const char *id) {
     return 0;
   for (size_t i = 0; i < length; ++i) {
     unsigned char c = (unsigned char)id[i];
-    if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-          (c >= '0' && c <= '9') || (length == 36 && c == '-')))
+    if (length == 36) {
+      if (i == 8 || i == 13 || i == 18 || i == 23) {
+        if (c != '-')
+          return 0;
+      } else if (!((c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F') ||
+                   (c >= '0' && c <= '9'))) {
+        return 0;
+      }
+    } else if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                 (c >= '0' && c <= '9'))) {
       return 0;
+    }
   }
   return 1;
 }
 
-int gm_peertube_api_url(const char *source, char **api_url) {
+static int peertube_api_url(const char *source, char **api_url) {
   *api_url = NULL;
   CURLU *url = curl_url();
   if (!url)
@@ -56,11 +66,11 @@ static const char *safe_string(yyjson_val *value) {
   return text && strlen(text) == yyjson_get_len(value) ? text : NULL;
 }
 
-getmedia_stream_status gm_peertube_parse(const unsigned char *data,
-                                         size_t length, void *user,
-                                         gm_peertube_text_fn text,
-                                         gm_peertube_format_fn format,
-                                         int *recognized) {
+static getmedia_stream_status
+peertube_parse(const unsigned char *data, size_t length, void *user,
+               getmedia_stream_status (*text)(void *, const char *, int),
+               getmedia_stream_status (*format)(void *, const char *, int),
+               int *recognized) {
   *recognized = 0;
   yyjson_doc *doc = yyjson_read((const char *)data, length, 0);
   if (!doc)
@@ -68,7 +78,8 @@ getmedia_stream_status gm_peertube_parse(const unsigned char *data,
   yyjson_val *root = yyjson_doc_get_root(doc);
   const char *uuid = safe_string(yyjson_obj_get(root, "uuid"));
   const char *name = safe_string(yyjson_obj_get(root, "name"));
-  if (!yyjson_is_obj(root) || !uuid || !name || !*uuid || !*name) {
+  if (!yyjson_is_obj(root) || !uuid || !name || strlen(uuid) != 36 ||
+      !identifier_valid(uuid) || !*name) {
     yyjson_doc_free(doc);
     return GETMEDIA_STREAM_OK;
   }
@@ -86,10 +97,44 @@ getmedia_stream_status gm_peertube_parse(const unsigned char *data,
   }
   entries = yyjson_obj_get(root, "streamingPlaylists");
   yyjson_arr_foreach(entries, index, maximum, entry) {
+    yyjson_val *type = yyjson_obj_get(entry, "type");
     const char *value = safe_string(yyjson_obj_get(entry, "playlistUrl"));
-    if (status == GETMEDIA_STREAM_OK && value)
+    if (status == GETMEDIA_STREAM_OK && yyjson_is_int(type) &&
+        yyjson_get_int(type) == 1 && value)
       status = format(user, value, GETMEDIA_FORMAT_HLS);
   }
   yyjson_doc_free(doc);
   return status;
 }
+
+static int peertube_match(const char *source) {
+  char *api_url = NULL;
+  int result = peertube_api_url(source, &api_url);
+  curl_free(api_url);
+  return result;
+}
+
+static getmedia_stream_status peertube_extract(const gm_extractor_host *host,
+                                               const char *source,
+                                               int *handled) {
+  *handled = 0;
+  char *api_url = NULL;
+  if (peertube_api_url(source, &api_url) != 1)
+    return GETMEDIA_STREAM_INTERNAL_ERROR;
+  unsigned char *bytes = NULL;
+  size_t length = 0;
+  getmedia_stream_status status =
+      host->fetch(host->user, api_url, &bytes, &length);
+  curl_free(api_url);
+  if (status == GETMEDIA_STREAM_NETWORK_ERROR)
+    return GETMEDIA_STREAM_OK; /* A lookalike path may belong to another site.
+                                */
+  if (status == GETMEDIA_STREAM_OK)
+    status = peertube_parse(bytes, length, host->user, host->text, host->format,
+                            handled);
+  free(bytes);
+  return status;
+}
+
+const gm_extractor gm_peertube_extractor = {"peertube", peertube_match,
+                                            peertube_extract};
