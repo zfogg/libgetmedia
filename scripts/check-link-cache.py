@@ -58,7 +58,6 @@ try:
             "-DGETMEDIA_BUILD_TESTS=OFF",
             "-DGETMEDIA_BUILD_STATIC=OFF",
             "-DGETMEDIA_BUILD_SHARED=ON",
-            "-DGETMEDIA_EXPERIMENTAL_HTTP=ON",
             capture=True,
         )
         print(configure, end="")

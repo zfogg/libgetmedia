@@ -6,5 +6,6 @@ generated=@_docs_native@/generated
 Name: libgetmedia
 Description: libgetmedia headers for documentation
 Version: 0.1.0
+Requires: libcurl >= 7.85.0, libuv, libxml-2.0
 Libs: -L${libdir} -lgetmedia
 Cflags: -I${includedir} -I${generated} -DGETMEDIA_STATIC_DEFINE

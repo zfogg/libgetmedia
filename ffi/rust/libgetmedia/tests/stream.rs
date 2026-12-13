@@ -1,5 +1,3 @@
-#![cfg(feature = "experimental-http")]
-
 use libgetmedia::{Client, DownloadOptions, DownloadTransport};
 use std::{
     io::{Read, Seek, SeekFrom, Write},

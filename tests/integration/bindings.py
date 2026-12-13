@@ -19,7 +19,6 @@ parser.add_argument("--pkg-config-dir", required=True)
 parser.add_argument("--source-cache", required=True)
 parser.add_argument("--build-cache", required=True)
 parser.add_argument("--linkage", choices=("static", "shared"), required=True)
-parser.add_argument("--experimental-http", action="store_true")
 parser.add_argument("--ffmpeg", action="store_true")
 args = parser.parse_args()
 
@@ -51,8 +50,6 @@ elif args.language == "rust":
     command = ["cargo", "test", "--locked", "--workspace"]
     if args.ffmpeg:
         command.extend(["--features", "ffmpeg"])
-    elif args.experimental_http:
-        command.extend(["--features", "experimental-http"])
 else:
     if os.name == "nt" and platform.machine().lower() in {"arm64", "aarch64"}:
         # The hosted runner also has x64 MinGW; select the native ARM compiler.
@@ -64,9 +61,9 @@ else:
         root / "include/libgetmedia/lib.h",
         Path(args.generated_dir) / "libgetmedia/export.h",
     ]
-    if args.experimental_http:
-        inputs.append(root / "include/getmedia/stream.h")
-        inputs.append(root / "include/getmedia/download.h")
+    inputs.append(root / "include/getmedia/stream.h")
+    inputs.append(root / "include/getmedia/download.h")
+    inputs.append(root / "include/getmedia/media.h")
     if args.ffmpeg:
         inputs.append(root / "include/getmedia/remux.h")
     inputs.extend(
@@ -85,8 +82,6 @@ else:
     )
     command = ["go", "test", "-count=1"]
     if args.ffmpeg:
-        command.extend(["-tags", "getmedia_experimental,getmedia_ffmpeg"])
-    elif args.experimental_http:
-        command.extend(["-tags", "getmedia_experimental"])
+        command.extend(["-tags", "getmedia_ffmpeg"])
     command.append("./...")
 subprocess.run(command, cwd=root / "ffi" / args.language, env=env, check=True)

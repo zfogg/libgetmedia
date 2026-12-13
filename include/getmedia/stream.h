@@ -9,9 +9,8 @@
 extern "C" {
 #endif
 
-/* Experimental direct-URL API. This surface is subject to change while V2 is
- * developed; it is installed only when GETMEDIA_EXPERIMENTAL_HTTP is enabled.
- */
+/* Direct-URL streaming API. This surface remains subject to change while
+ * the library is under development. */
 typedef struct getmedia_context getmedia_context;
 typedef struct getmedia_stream getmedia_stream;
 typedef struct getmedia_seekable_stream getmedia_seekable_stream;

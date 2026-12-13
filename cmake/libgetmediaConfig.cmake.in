@@ -1,5 +1,4 @@
 @PACKAGE_INIT@
-if(@GETMEDIA_EXPERIMENTAL_HTTP@)
   include(CMakeFindDependencyMacro)
   find_dependency(PkgConfig)
   pkg_check_modules(GETMEDIA_CURL REQUIRED IMPORTED_TARGET libcurl>=7.85.0)
@@ -8,6 +7,5 @@ if(@GETMEDIA_EXPERIMENTAL_HTTP@)
   if(@GETMEDIA_ENABLE_FFMPEG@)
     pkg_check_modules(GETMEDIA_AV REQUIRED IMPORTED_TARGET libavformat libavcodec libavutil libswresample)
   endif()
-endif()
 include("${CMAKE_CURRENT_LIST_DIR}/libgetmediaTargets.cmake")
 check_required_components(libgetmedia)

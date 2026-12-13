@@ -60,6 +60,6 @@ set_target_properties(
   PROPERTIES IMPORTED_LOCATION "${_recast_executable}")
 add_dependencies(recast recast-host)
 set(RECAST_TOOL_ROOT "${PROJECT_SOURCE_DIR}/deps/recast")
-set(RECAST_SOURCE_DIRS "src")
+set(RECAST_SOURCE_DIRS "src;tests")
 set(RECAST_SHARED_CACHE "${_recast_cache}/build/recast-transforms")
 include("${RECAST_TOOL_ROOT}/Recast.cmake")

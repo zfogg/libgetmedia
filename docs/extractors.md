@@ -1,0 +1,41 @@
+# Built-in extractor interface
+
+Built-in extractors live in `src/extractors/` and implement the internal
+`gm_extractor` contract in `extractor.h`. This is a contributor interface, not
+a stable public plugin ABI. Register each implementation in the ordered
+`extractors` array in `src/media/extract.c`; more specific extractors go before
+the generic HTML extractor, which is always last.
+
+`match(source)` must be a side-effect-free URL check: return 1 for a candidate,
+0 for a non-match, or -1 on an internal failure. Do not perform network I/O in
+`match`. `extract(host, source, handled)` performs synchronous extraction and
+sets `handled` to 1 only after recognizing a response. Returning OK with
+`handled` set to 0 declines the URL and lets the next extractor try it. A
+non-OK result stops extraction and the host discards any partial result. Never
+emit fields before deciding that a response belongs to the extractor.
+
+Use the supplied host callbacks rather than opening sockets directly:
+
+- `fetch` follows the context's network policy and per-request timeout. It
+  limits each response to one MiB. On success, free the returned buffer; on
+  failure, initialize and retain no buffer.
+- `text` copies a borrowed UTF-8 title (`description` 0) or description (1).
+- `format` copies a borrowed URL and transport. Use a `GETMEDIA_FORMAT_*` value,
+  or -1 when the host should infer transport from the URL. The host resolves
+  relative URLs, rejects non-HTTP schemes and credentials, deduplicates URLs,
+  and caps the result at 64 formats. Destination policy is checked again when a
+  format is fetched.
+
+Host and source pointers are borrowed for the duration of the call. Do not
+retain them or invoke callbacks after returning. Only query public or explicitly
+authorized endpoints. Keep service API requests scoped to the source origin,
+never execute downloaded code, and do not bypass authentication or DRM. Account
+for malformed, oversized and unrecognized responses without exposing partial
+metadata. The PeerTube extractor demonstrates the contract; the generic
+extractor demonstrates deterministic fallback.
+
+Add deterministic local HTTP fixtures in `tests/integration/http_transport.py`
+and assertions in `tests/integration/public_stream.c`. Cover matching,
+non-matching and fallback URLs, metadata and format normalization, malformed
+responses, limits, and the default private-network policy. Run the native
+integration test and the relevant build, binding, formatting and docs checks.

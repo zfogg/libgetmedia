@@ -111,8 +111,11 @@ int main(int argc, char **argv) {
   }
   CHECK(read_result == 1 && stream_error == CURLE_OK && total == 251 * 9000);
   gm_stream_close(stream);
+  char blocked_url[1024];
+  CHECK(snprintf(blocked_url, sizeof(blocked_url), "%sblocked", argv[1]) <
+        (int)sizeof(blocked_url));
   gm_stream *waiting = NULL;
-  CHECK(!gm_runtime_open_stream(runtime, slow, 5000, CURL_MAX_WRITE_SIZE,
+  CHECK(!gm_runtime_open_stream(runtime, blocked_url, 0, CURL_MAX_WRITE_SIZE,
                                 &waiting));
   reader blocked = {0};
   blocked.stream = waiting;

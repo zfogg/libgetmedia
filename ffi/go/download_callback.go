@@ -1,5 +1,3 @@
-//go:build getmedia_experimental
-
 package libgetmedia
 
 /* #include <stdint.h> */

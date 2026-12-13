@@ -11,7 +11,7 @@
   "smoke": {
     "c": "lib_8h.html",
     "cxx": "index.html",
-    "rust": ["libgetmedia/index.html", "libgetmedia/fn.nth.html"],
+    "rust": ["libgetmedia/index.html", "libgetmedia/fn.version.html"],
     "go": "pkg/github.com/zfogg/libgetmedia/ffi/go.html",
     "python": "getmedia.html"
   }

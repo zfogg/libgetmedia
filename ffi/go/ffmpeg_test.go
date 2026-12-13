@@ -1,4 +1,4 @@
-//go:build getmedia_experimental && getmedia_ffmpeg
+//go:build getmedia_ffmpeg
 
 package libgetmedia
 
