@@ -405,6 +405,7 @@ int gm_http_strong_etag_valid(const char *etag) {
 
 static int http_get(gm_http *http, const char *url, long timeout_ms, int ranged,
                     uint64_t offset, uint64_t length, const char *etag,
+                    const char *post_body, const char *visitor,
                     gm_http_write_fn write, gm_http_done_fn done,
                     gm_http_probe_done_fn probe_done, void *user,
                     gm_http_request **out) {
@@ -459,6 +460,38 @@ static int http_get(gm_http *http, const char *url, long timeout_ms, int ranged,
       curl_easy_setopt(request->easy, CURLOPT_WRITEDATA, request) ||
       curl_easy_setopt(request->easy, CURLOPT_PRIVATE, request))
     goto fail;
+  if (post_body) {
+    static const char *const headers[] = {
+        "Content-Type: application/json", "Origin: https://www.youtube.com",
+        "X-YouTube-Client-Name: 7", "X-YouTube-Client-Version: 5.20260707"};
+    for (size_t i = 0; i < sizeof(headers) / sizeof(headers[0]); ++i) {
+      struct curl_slist *next = curl_slist_append(request->headers, headers[i]);
+      if (!next)
+        goto fail;
+      request->headers = next;
+    }
+    if (visitor && *visitor) {
+      if (strlen(visitor) > 512 ||
+          strspn(visitor, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+                          "0123456789-_=%. ") != strlen(visitor))
+        goto fail;
+      char header[540];
+      if (snprintf(header, sizeof(header), "X-Goog-Visitor-Id: %s", visitor) <
+          0)
+        goto fail;
+      struct curl_slist *next = curl_slist_append(request->headers, header);
+      if (!next)
+        goto fail;
+      request->headers = next;
+    }
+    if (curl_easy_setopt(request->easy, CURLOPT_POST, 1L) ||
+        curl_easy_setopt(request->easy, CURLOPT_COPYPOSTFIELDS, post_body) ||
+        curl_easy_setopt(
+            request->easy, CURLOPT_USERAGENT,
+            "Mozilla/5.0 (SMART-TV; Linux; Tizen 2.4.0) AppleWebKit/538.1 "
+            "(KHTML, like Gecko) Version/2.4.0 TV Safari/538.1"))
+      goto fail;
+  }
   if (request->headers &&
       curl_easy_setopt(request->easy, CURLOPT_HTTPHEADER, request->headers))
     goto fail;
@@ -493,15 +526,25 @@ fail:
 int gm_http_get(gm_http *http, const char *url, long timeout_ms,
                 gm_http_write_fn write, gm_http_done_fn done, void *user,
                 gm_http_request **out) {
-  return http_get(http, url, timeout_ms, 0, 0, 0, NULL, write, done, NULL, user,
-                  out);
+  return http_get(http, url, timeout_ms, 0, 0, 0, NULL, NULL, NULL, write, done,
+                  NULL, user, out);
+}
+
+int gm_http_post_youtube(gm_http *http, const char *url, const char *body,
+                         const char *visitor, long timeout_ms,
+                         gm_http_write_fn write, gm_http_done_fn done,
+                         void *user, gm_http_request **out) {
+  if (!body || strlen(body) > 16384)
+    return -1;
+  return http_get(http, url, timeout_ms, 0, 0, 0, NULL, body, visitor, write,
+                  done, NULL, user, out);
 }
 
 int gm_http_get_range(gm_http *http, const char *url, long timeout_ms,
                       uint64_t offset, uint64_t length, gm_http_write_fn write,
                       gm_http_done_fn done, void *user, gm_http_request **out) {
-  return http_get(http, url, timeout_ms, 1, offset, length, NULL, write, done,
-                  NULL, user, out);
+  return http_get(http, url, timeout_ms, 1, offset, length, NULL, NULL, NULL,
+                  write, done, NULL, user, out);
 }
 
 int gm_http_get_range_validated(gm_http *http, const char *url, long timeout_ms,
@@ -514,8 +557,8 @@ int gm_http_get_range_validated(gm_http *http, const char *url, long timeout_ms,
       *out = NULL;
     return -1;
   }
-  return http_get(http, url, timeout_ms, 1, offset, length, strong_etag, write,
-                  done, NULL, user, out);
+  return http_get(http, url, timeout_ms, 1, offset, length, strong_etag, NULL,
+                  NULL, write, done, NULL, user, out);
 }
 
 static size_t discard_probe(const void *data, size_t length, void *user) {
@@ -532,8 +575,8 @@ int gm_http_probe(gm_http *http, const char *url, long timeout_ms,
       *out = NULL;
     return -1;
   }
-  return http_get(http, url, timeout_ms, 1, 0, 1, NULL, discard_probe, NULL,
-                  done, user, out);
+  return http_get(http, url, timeout_ms, 1, 0, 1, NULL, NULL, NULL,
+                  discard_probe, NULL, done, user, out);
 }
 
 void gm_http_cancel(gm_http_request *request) {

@@ -17,6 +17,23 @@ stale_requests = 0
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        length = int(self.headers.get("Content-Length", "0"))
+        body = self.rfile.read(length)
+        if (
+            self.path != "/player"
+            or body != b'{"videoId":"fixture"}'
+            or self.headers.get("X-Goog-Visitor-Id") != "visitor-123"
+            or self.headers.get("Content-Type") != "application/json"
+        ):
+            self.send_error(400)
+            return
+        body = b"player response"
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_GET(self):
         global live_requests, gap_requests, stale_requests
         if self.path.startswith("/validated-"):

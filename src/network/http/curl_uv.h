@@ -29,6 +29,10 @@ int gm_http_create(uv_loop_t *loop, int allow_private, gm_http **out);
 int gm_http_get(gm_http *http, const char *url, long timeout_ms,
                 gm_http_write_fn write, gm_http_done_fn done, void *user,
                 gm_http_request **out);
+int gm_http_post_youtube(gm_http *http, const char *url, const char *body,
+                         const char *visitor, long timeout_ms,
+                         gm_http_write_fn write, gm_http_done_fn done,
+                         void *user, gm_http_request **out);
 /* Fetch exactly [offset, offset+length). A successful response must have a
  * matching Content-Range, status 206 and exactly length bytes. */
 int gm_http_get_range(gm_http *http, const char *url, long timeout_ms,

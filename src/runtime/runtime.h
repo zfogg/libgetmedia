@@ -45,6 +45,10 @@ void gm_task_cancel(gm_task *task);
  * pending reads and releases its caller's reference. */
 int gm_runtime_open_stream(gm_runtime *runtime, const char *url,
                            long timeout_ms, size_t capacity, gm_stream **out);
+int gm_runtime_open_youtube_post(gm_runtime *runtime, const char *url,
+                                 const char *body, const char *visitor,
+                                 long timeout_ms, size_t capacity,
+                                 gm_stream **out);
 int gm_runtime_open_validated_range(gm_runtime *runtime, const char *url,
                                     long timeout_ms, size_t capacity,
                                     uint64_t offset, uint64_t length,

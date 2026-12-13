@@ -157,6 +157,17 @@ extractor_fetch_limited(void *user, const char *url, size_t limit,
   return gm_fetch_with_limit(call->context, url, call->timeout_ms, limit, data,
                              length);
 }
+static getmedia_stream_status
+extractor_youtube_post(void *user, const char *url, const char *body,
+                       const char *visitor, size_t limit, unsigned char **data,
+                       size_t *length) {
+  extraction_call *call = user;
+  if (strcmp(url,
+             "https://www.youtube.com/youtubei/v1/player?prettyPrint=false"))
+    return GETMEDIA_STREAM_INVALID_ARGUMENT;
+  return gm_fetch_youtube_post(call->context, url, body, visitor,
+                               call->timeout_ms, limit, data, length);
+}
 static getmedia_stream_status extractor_text(void *user, const char *value,
                                              int description) {
   extraction_call *call = user;
@@ -207,8 +218,12 @@ getmedia_stream_status getmedia_extract_url(getmedia_context *context,
   } else {
     int recognized = 0;
     extraction_call call = {context, media, timeout_ms};
-    gm_extractor_host host = {&call, extractor_fetch, extractor_fetch_limited,
-                              extractor_text, extractor_format};
+    gm_extractor_host host = {&call,
+                              extractor_fetch,
+                              extractor_fetch_limited,
+                              extractor_youtube_post,
+                              extractor_text,
+                              extractor_format};
     status = GETMEDIA_STREAM_OK;
     for (size_t i = 0; i < sizeof(extractors) / sizeof(extractors[0]); ++i) {
       int matched = extractors[i]->match(media->source);

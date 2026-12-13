@@ -40,6 +40,9 @@ fn main() {
                 LIB_NAME.to_owned()
             };
             println!("cargo:rustc-link-lib=static={name}");
+            if env::var("CARGO_CFG_TARGET_FAMILY").as_deref() == Ok("unix") {
+                println!("cargo:rustc-link-lib=m");
+            }
             let mut packages = vec!["--libs", "libcurl", "libuv", "libxml-2.0"];
             if env::var_os("GETMEDIA_STATIC_DEPENDENCIES").is_some() {
                 packages.insert(0, "--static");

@@ -109,18 +109,25 @@ void getmedia_stream_close(getmedia_stream *stream) {
 
 enum { MAX_PLAYLIST_BYTES = 1024 * 1024, MAX_SEGMENTS = 10000 };
 
-getmedia_stream_status gm_fetch_with_limit(getmedia_context *context,
-                                           const char *url, uint32_t timeout_ms,
-                                           size_t limit, unsigned char **output,
-                                           size_t *size) {
+static getmedia_stream_status
+fetch_with_limit(getmedia_context *context, const char *url,
+                 uint32_t timeout_ms, size_t limit, const char *post_body,
+                 const char *visitor, unsigned char **output, size_t *size) {
+  if (!output || !size)
+    return GETMEDIA_STREAM_INVALID_ARGUMENT;
+  *output = NULL;
+  *size = 0;
   if (!limit || limit > 8 * 1024 * 1024)
     return GETMEDIA_STREAM_INVALID_ARGUMENT;
   unsigned char *data = malloc(limit + 1);
   if (!data)
     return GETMEDIA_STREAM_INTERNAL_ERROR;
   gm_stream *input = NULL;
-  if (gm_runtime_open_stream(context->runtime, url, (long)timeout_ms, 16384,
-                             &input)) {
+  if (post_body ? gm_runtime_open_youtube_post(context->runtime, url, post_body,
+                                               visitor, (long)timeout_ms, 16384,
+                                               &input)
+                : gm_runtime_open_stream(context->runtime, url,
+                                         (long)timeout_ms, 16384, &input)) {
     free(data);
     return GETMEDIA_STREAM_INTERNAL_ERROR;
   }
@@ -143,6 +150,23 @@ getmedia_stream_status gm_fetch_with_limit(getmedia_context *context,
   *output = data;
   *size = length;
   return GETMEDIA_STREAM_OK;
+}
+
+getmedia_stream_status gm_fetch_with_limit(getmedia_context *context,
+                                           const char *url, uint32_t timeout_ms,
+                                           size_t limit, unsigned char **output,
+                                           size_t *size) {
+  return fetch_with_limit(context, url, timeout_ms, limit, NULL, NULL, output,
+                          size);
+}
+getmedia_stream_status gm_fetch_youtube_post(getmedia_context *context,
+                                             const char *url, const char *body,
+                                             const char *visitor,
+                                             uint32_t timeout_ms, size_t limit,
+                                             unsigned char **output,
+                                             size_t *size) {
+  return fetch_with_limit(context, url, timeout_ms, limit, body, visitor,
+                          output, size);
 }
 
 getmedia_stream_status gm_fetch_bounded(getmedia_context *context,
