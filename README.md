@@ -70,7 +70,9 @@ getmedia -g URL # selected media URL
 
 `-o` supports `%(title)s` and `%(ext)s`. Existing files are preserved unless
 `--force-overwrites` is specified. `--allow-private-network` enables access to
-trusted local addresses. Format IDs are numbers from `-F`; yt-dlp's full
+trusted local addresses. For HLS and DASH, `%(ext)s` is based on the downloaded
+container (`mp4`, `ts`, or `bin` when unknown), and must appear in the filename
+rather than a directory. Format IDs are numbers from `-F`; yt-dlp's full
 format-selection expressions and output templates are not yet supported.
 Use `getmedia --help` for all options. The media API is available in
 `include/getmedia/`; see [the C guide](docs/c.md) and the binding READMEs. Python bindings live in `ffi/python`; set

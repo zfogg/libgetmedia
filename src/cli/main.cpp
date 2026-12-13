@@ -1,10 +1,13 @@
 #include <getmedia/download.h>
 #include <getmedia/media.h>
 #include <libgetmedia/lib.h>
+#include <uv.h>
 
+#include <array>
 #include <charconv>
 #include <cstdio>
 #include <cstring>
+#include <fcntl.h>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -71,7 +74,7 @@ static std::string safe_title(const char *title) {
 }
 static std::string extension(const char *url, int transport) {
   if (transport == GETMEDIA_FORMAT_HLS)
-    return "ts";
+    return "bin";
   if (transport == GETMEDIA_FORMAT_DASH)
     return "mp4";
   std::string_view path(url);
@@ -88,6 +91,36 @@ static std::string extension(const char *url, int transport) {
       return std::string(ext);
   }
   return "bin";
+}
+
+/* A segmented stream's manifest does not determine its container. Inspect the
+ * downloaded bytes rather than labeling every HLS stream as MPEG-TS. */
+static std::string downloaded_extension(const std::string &path) {
+  uv_fs_t request;
+  int fd = uv_fs_open(nullptr, &request, path.c_str(), O_RDONLY, 0, nullptr);
+  uv_fs_req_cleanup(&request);
+  if (fd < 0)
+    return "bin";
+  std::array<char, 564> bytes{};
+  uv_buf_t buffer =
+      uv_buf_init(bytes.data(), static_cast<unsigned>(bytes.size()));
+  int count = uv_fs_read(nullptr, &request, fd, &buffer, 1, 0, nullptr);
+  uv_fs_req_cleanup(&request);
+  uv_fs_close(nullptr, &request, fd, nullptr);
+  uv_fs_req_cleanup(&request);
+  if (count >= 8 && (!std::memcmp(bytes.data() + 4, "ftyp", 4) ||
+                     !std::memcmp(bytes.data() + 4, "styp", 4)))
+    return "mp4";
+  if (count >= 377 && bytes[0] == 0x47 && bytes[188] == 0x47 &&
+      bytes[376] == 0x47)
+    return "ts";
+  return "bin";
+}
+
+static void remove_temporary(const std::string &path) {
+  uv_fs_t request;
+  uv_fs_unlink(nullptr, &request, path.c_str(), nullptr);
+  uv_fs_req_cleanup(&request);
 }
 int main(int argc, char **argv) {
   bool list = false, json = false, get_url = false, skip = false,
@@ -218,6 +251,78 @@ int main(int argc, char **argv) {
     std::string path = output;
     replace_all(path, "%(title)s",
                 safe_title(getmedia_media_title(media.get())));
+    bool detect_container =
+        path.find("%(ext)s") != std::string::npos &&
+        (transport == GETMEDIA_FORMAT_HLS || transport == GETMEDIA_FORMAT_DASH);
+    auto last_separator = path.find_last_of("/\\");
+    if (detect_container && last_separator != std::string::npos &&
+        path.substr(0, last_separator).find("%(ext)s") != std::string::npos) {
+      std::fputs("ERROR: %(ext)s cannot appear in an output directory for a "
+                 "segmented stream\n",
+                 stderr);
+      result = 1;
+      continue;
+    }
+    if (detect_container) {
+      std::string pattern = path;
+      replace_all(pattern, "%(ext)s", "download");
+      pattern += ".getmedia-XXXXXX";
+      uv_fs_t request;
+      int fd = uv_fs_mkstemp(nullptr, &request, pattern.c_str(), nullptr);
+      if (fd < 0) {
+        uv_fs_req_cleanup(&request);
+        std::fprintf(stderr, "ERROR: cannot create a temporary output file\n");
+        result = 1;
+        continue;
+      }
+      std::string temporary(request.path);
+      uv_fs_req_cleanup(&request);
+      int closed = uv_fs_close(nullptr, &request, fd, nullptr);
+      uv_fs_req_cleanup(&request);
+      if (closed < 0) {
+        remove_temporary(temporary);
+        std::fputs("ERROR: cannot close temporary output file\n", stderr);
+        result = 1;
+        continue;
+      }
+      getmedia_download_options download;
+      getmedia_download_options_init(&download);
+      download.transport = static_cast<uint32_t>(transport);
+      download.timeout_ms = 30000;
+      std::fputs("[download] Downloading and detecting container...\n", stderr);
+      status = getmedia_download_file(context.get(), media_url,
+                                      temporary.c_str(), &download);
+      if (status != GETMEDIA_STREAM_OK) {
+        remove_temporary(temporary);
+        std::fprintf(stderr, "ERROR: download failed (status %d)\n", status);
+        result = 1;
+        continue;
+      }
+      replace_all(path, "%(ext)s", downloaded_extension(temporary));
+      std::error_code ec;
+      std::u8string utf8_path(path.begin(), path.end());
+      bool exists =
+          std::filesystem::exists(std::filesystem::path(utf8_path), ec);
+      if (ec || (exists && !force)) {
+        remove_temporary(temporary);
+        std::fprintf(stderr, "ERROR: output exists or cannot be checked: %s\n",
+                     path.c_str());
+        result = 1;
+        continue;
+      }
+      int renamed = uv_fs_rename(nullptr, &request, temporary.c_str(),
+                                 path.c_str(), nullptr);
+      uv_fs_req_cleanup(&request);
+      if (renamed < 0) {
+        remove_temporary(temporary);
+        std::fprintf(stderr, "ERROR: cannot move downloaded file to %s\n",
+                     path.c_str());
+        result = 1;
+        continue;
+      }
+      std::fprintf(stderr, "[download] Destination: %s\n", path.c_str());
+      continue;
+    }
     replace_all(path, "%(ext)s", extension(media_url, transport));
     std::error_code ec;
     std::u8string utf8_path(path.begin(), path.end());

@@ -30,6 +30,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
             ).encode()
         elif self.path == "/page":
             body = b'<html><head><title>Test clip</title><meta property="og:video" content="/video.mp4"></head></html>'
+        elif self.path in ("/mp4.m3u8", "/ts.m3u8", "/unknown.m3u8"):
+            segment = self.path.removesuffix(".m3u8")[1:]
+            body = f"#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXTINF:1,\n/{segment}.segment\n#EXT-X-ENDLIST\n".encode()
+        elif self.path == "/mp4.segment":
+            body = b"\x00\x00\x00\x18ftypisom" + bytes(80)
+        elif self.path == "/ts.segment":
+            body = (b"\x47" + bytes(187)) * 3
+        elif self.path == "/unknown.segment":
+            body = b"unknown media container"
         else:
             body = b"hello media"
         self.send_response(200)
@@ -70,6 +79,41 @@ with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
         assert result.returncode == 0, result.stderr
         assert json.loads(result.stdout)["title"] == "PeerTube clip"
         with tempfile.TemporaryDirectory() as tmp:
+            for name, ext in (("mp4", "mp4"), ("ts", "ts"), ("unknown", "bin")):
+                template = Path(tmp) / f"{name}.%(ext)s"
+                result = run(
+                    "--allow-private-network", "-o", template, base + f"/{name}.m3u8"
+                )
+                assert result.returncode == 0, result.stderr
+                assert (Path(tmp) / f"{name}.{ext}").exists(), result.stderr
+                assert (
+                    run(
+                        "--allow-private-network",
+                        "-o",
+                        template,
+                        base + f"/{name}.m3u8",
+                    ).returncode
+                    != 0
+                )
+                assert not list(Path(tmp).glob("*.getmedia-*"))
+            assert (
+                run(
+                    "--allow-private-network",
+                    "--force-overwrites",
+                    "-o",
+                    Path(tmp) / "mp4.%(ext)s",
+                    base + "/mp4.m3u8",
+                ).returncode
+                == 0
+            )
+            explicit = Path(tmp) / "custom-name.media"
+            assert (
+                run(
+                    "--allow-private-network", "-o", explicit, base + "/mp4.m3u8"
+                ).returncode
+                == 0
+            )
+            assert explicit.exists()
             path = Path(tmp) / "clip.mp4"
             result = run("--allow-private-network", "-o", path, page)
             assert result.returncode == 0, result.stderr

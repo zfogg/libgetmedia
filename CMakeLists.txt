@@ -298,7 +298,9 @@ if(GETMEDIA_BUILD_CLI)
   set_target_properties(
     libgetmedia
     PROPERTIES OUTPUT_NAME "${GETMEDIA_CLI_NAME}")
-  target_link_libraries(libgetmedia PRIVATE ${cli_library})
+  target_link_libraries(
+    libgetmedia
+    PRIVATE ${cli_library} PkgConfig::GETMEDIA_UV)
   install(TARGETS libgetmedia RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()
 
