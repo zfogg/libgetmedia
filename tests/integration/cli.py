@@ -20,11 +20,18 @@ def run(*args):
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        body = (
-            b'<html><head><title>Test clip</title><meta property="og:video" content="/video.mp4"></head></html>'
-            if self.path == "/page"
-            else b"hello media"
-        )
+        if self.path.startswith("/api/v1/videos/"):
+            body = json.dumps(
+                {
+                    "uuid": "12345678-1234-1234-1234-123456789abc",
+                    "name": "PeerTube clip",
+                    "files": [{"fileUrl": "/video.mp4"}],
+                }
+            ).encode()
+        elif self.path == "/page":
+            body = b'<html><head><title>Test clip</title><meta property="og:video" content="/video.mp4"></head></html>'
+        else:
+            body = b"hello media"
         self.send_response(200)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -58,6 +65,10 @@ with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
             == base + "/video.mp4"
         )
         assert run("--allow-private-network", "-f", "2", page).returncode != 0
+        peer = base + "/videos/watch/12345678-1234-1234-1234-123456789abc"
+        result = run("--allow-private-network", "-J", peer)
+        assert result.returncode == 0, result.stderr
+        assert json.loads(result.stdout)["title"] == "PeerTube clip"
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "clip.mp4"
             result = run("--allow-private-network", "-o", path, page)
