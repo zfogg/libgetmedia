@@ -55,7 +55,6 @@ option(GETMEDIA_BUILD_SHARED "Build shared library" ON)
 option(GETMEDIA_BUILD_STATIC "Build static library" ON)
 option(GETMEDIA_BUILD_CLI "Build CLI" ON)
 option(GETMEDIA_BUILD_TESTS "Build tests" ON)
-option(GETMEDIA_BUILD_BENCHMARKS "Build optional benchmarks" OFF)
 option(GETMEDIA_BUILD_EXAMPLES "Build examples" OFF)
 option(GETMEDIA_BUILD_DOCS "Expose documentation targets" OFF)
 option(GETMEDIA_ENABLE_FFMPEG "Build optional FFmpeg remuxing support" OFF)
@@ -118,8 +117,7 @@ raplace_add_target(
   version.h)
 
 function(getmedia_library target kind exported)
-  add_library(
-    ${target} ${kind} src/lib.c src/version.c src/media/hls/playlist.c)
+  add_library(${target} ${kind} src/version.c src/media/hls/playlist.c)
   target_sources(
     ${target}
     PRIVATE
@@ -246,17 +244,8 @@ if(GETMEDIA_BUILD_SHARED)
     Release
     RelWithDebInfo
     REQUIRED
-    getmedia_iterator_create
-    getmedia_iterator_next
-    getmedia_iterator_destroy
-    getmedia_nth
-    getmedia_first
-    getmedia_for_each_prime
     getmedia_version
-    ${getmedia_extra_exports}
-    FORBIDDEN
-    integer_sqrt
-    fill_segment)
+    ${getmedia_extra_exports})
 endif()
 if(GETMEDIA_BUILD_STATIC)
   getmedia_library(liblibgetmedia-static STATIC static)
@@ -277,14 +266,6 @@ if(GETMEDIA_BUILD_STATIC)
   endif()
 endif()
 
-# Recast lowers C closures to a statement expression. Limit the extension
-# warning exemption to the transformed source, retaining other strict warnings.
-set_source_files_properties(
-  src/lib.c
-  PROPERTIES
-    COMPILE_OPTIONS
-    "$<$<C_COMPILER_ID:Clang,AppleClang>:-Wno-gnu-statement-expression>;$<$<C_COMPILER_ID:GNU>:-Wno-pedantic>"
-)
 set(_getmedia_recast_targets)
 if(GETMEDIA_BUILD_SHARED)
   list(APPEND _getmedia_recast_targets liblibgetmedia)
@@ -325,10 +306,20 @@ if(GETMEDIA_BUILD_TESTS)
   enable_testing()
   find_package(Python3 3.11 REQUIRED COMPONENTS Interpreter)
 endif()
-if(GETMEDIA_BUILD_TESTS OR GETMEDIA_BUILD_BENCHMARKS)
-  include(cmake/Testing.cmake)
-endif()
 if(GETMEDIA_BUILD_TESTS)
+  add_executable(getmedia-recast-test tests/unit/recast_cleanup.c)
+  target_include_directories(
+    getmedia-recast-test
+    PRIVATE "${PROJECT_SOURCE_DIR}/deps/recast/include")
+  getmedia_configure_target(getmedia-recast-test)
+  set_source_files_properties(
+    tests/unit/recast_cleanup.c
+    PROPERTIES
+      COMPILE_OPTIONS
+      "$<$<C_COMPILER_ID:Clang,AppleClang>:-Wno-gnu-statement-expression>;$<$<C_COMPILER_ID:GNU>:-Wno-pedantic>"
+  )
+  recast_targets(getmedia-recast-test)
+  add_test(NAME recast-cleanup COMMAND getmedia-recast-test)
   add_executable(getmedia-hls-test tests/unit/hls_playlist.c
                  src/media/hls/playlist.c)
   getmedia_configure_target(getmedia-hls-test)
@@ -458,10 +449,6 @@ if(GETMEDIA_BUILD_TESTS)
         "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tests/integration/cli.py"
         "$<TARGET_FILE:libgetmedia>")
     set_tests_properties(cli-integration PROPERTIES TIMEOUT 30)
-    add_test(NAME cli-nth COMMAND libgetmedia --nth 10)
-    set_tests_properties(cli-nth PROPERTIES PASS_REGULAR_EXPRESSION "29")
-    add_test(NAME cli-invalid COMMAND libgetmedia --nth 0)
-    set_tests_properties(cli-invalid PROPERTIES WILL_FAIL TRUE)
   endif()
 endif()
 

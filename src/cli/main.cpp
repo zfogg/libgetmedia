@@ -1,86 +1,244 @@
+#include <getmedia/download.h>
+#include <getmedia/media.h>
 #include <libgetmedia/lib.h>
 
 #include <charconv>
-#include <csignal>
-#include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <memory>
+#include <string>
 #include <string_view>
+#include <vector>
 
-static volatile std::sig_atomic_t interrupted = 0;
-static void stop(int) { interrupted = 1; }
-
-static int print_prime(uint64_t prime, void *context) {
-  if (interrupted)
-    return 0;
-  auto *failed = static_cast<bool *>(context);
-  if (std::printf("%llu\n", static_cast<unsigned long long>(prime)) < 0 ||
-      std::ferror(stdout)) {
-    *failed = true;
-    return 0;
-  }
-  return !interrupted;
+static void help() {
+  std::puts(
+      "Usage: getmedia [OPTIONS] URL [URL ...]\n"
+      "Download supported media URLs.\n\n"
+      "  -F, --list-formats       List available formats\n"
+      "  -f, --format ID          Select a format number (default: first)\n"
+      "  -o, --output PATH        Output path; %(title)s and %(ext)s "
+      "supported\n"
+      "  -J, --dump-single-json   Print metadata as JSON; do not download\n"
+      "  -g, --get-url            Print the selected media URL\n"
+      "  --skip-download          Extract metadata without downloading\n"
+      "  --allow-private-network  Allow trusted local/private destinations\n"
+      "  --force-overwrites       Replace an existing output file\n"
+      "  --version                Print version\n"
+      "  -h, --help               Show this help");
 }
 
+static void json_string(const char *value) {
+  if (!value) {
+    std::fputs("null", stdout);
+    return;
+  }
+  std::putchar('"');
+  for (const unsigned char *p = reinterpret_cast<const unsigned char *>(value);
+       *p; ++p) {
+    if (*p == '"' || *p == '\\')
+      std::printf("\\%c", *p);
+    else if (*p < 32)
+      std::printf("\\u%04x", static_cast<unsigned>(*p));
+    else
+      std::putchar(*p);
+  }
+  std::putchar('"');
+}
+static const char *transport_name(int transport) {
+  return transport == GETMEDIA_FORMAT_HLS    ? "hls"
+         : transport == GETMEDIA_FORMAT_DASH ? "dash"
+                                             : "direct";
+}
+static void replace_all(std::string &text, std::string_view key,
+                        std::string_view value) {
+  size_t pos = 0;
+  while ((pos = text.find(key, pos)) != std::string::npos) {
+    text.replace(pos, key.size(), value);
+    pos += value.size();
+  }
+}
+static std::string safe_title(const char *title) {
+  std::string result = title && *title ? title : "media";
+  for (char &c : result)
+    if (static_cast<unsigned char>(c) < 32 || std::strchr("<>:\"/\\|?*", c))
+      c = '_';
+  while (!result.empty() && (result.back() == '.' || result.back() == ' '))
+    result.pop_back();
+  if (result.empty() || result == "." || result == "..")
+    result = "media";
+  return result;
+}
+static std::string extension(const char *url, int transport) {
+  if (transport == GETMEDIA_FORMAT_HLS)
+    return "ts";
+  if (transport == GETMEDIA_FORMAT_DASH)
+    return "mp4";
+  std::string_view path(url);
+  path = path.substr(0, path.find_first_of("?#"));
+  auto slash = path.find_last_of('/');
+  auto dot = path.find_last_of('.');
+  if (dot != path.npos && (slash == path.npos || dot > slash) &&
+      path.size() - dot <= 9) {
+    auto ext = path.substr(dot + 1);
+    if (!ext.empty() &&
+        ext.find_first_not_of(
+            "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") ==
+            ext.npos)
+      return std::string(ext);
+  }
+  return "bin";
+}
 int main(int argc, char **argv) {
-  bool nth = false;
-  uint64_t count = 0;
-  if (argc == 2 && std::strcmp(argv[1], "--help") == 0) {
-    std::puts("Usage: getmedia [--nth N | --to-nth N | --version | --help]");
-    return 0;
-  }
-  if (argc == 2 && std::strcmp(argv[1], "--version") == 0) {
-    std::puts(getmedia_version());
-    return 0;
-  }
-  if (argc != 1) {
-    if (argc != 3 || (std::strcmp(argv[1], "--nth") != 0 &&
-                      std::strcmp(argv[1], "--to-nth") != 0)) {
-      std::fputs("Invalid arguments; use --help.\n", stderr);
+  bool list = false, json = false, get_url = false, skip = false,
+       private_network = false, force = false;
+  std::string output = "%(title)s.%(ext)s";
+  size_t selected = 0;
+  std::vector<const char *> urls;
+  for (int i = 1; i < argc; ++i) {
+    std::string_view arg(argv[i]);
+    if (arg == "--") {
+      while (++i < argc)
+        urls.push_back(argv[i]);
+      break;
+    }
+    if (arg == "-h" || arg == "--help") {
+      help();
+      return 0;
+    }
+    if (arg == "--version") {
+      std::puts(getmedia_version());
+      return 0;
+    }
+    if (arg == "-F" || arg == "--list-formats")
+      list = true;
+    else if (arg == "-J" || arg == "--dump-single-json")
+      json = true;
+    else if (arg == "-g" || arg == "--get-url")
+      get_url = true;
+    else if (arg == "--skip-download")
+      skip = true;
+    else if (arg == "--allow-private-network")
+      private_network = true;
+    else if (arg == "--force-overwrites")
+      force = true;
+    else if (arg == "-o" || arg == "--output" || arg == "-f" ||
+             arg == "--format") {
+      if (++i == argc) {
+        std::fprintf(stderr, "ERROR: %s requires an argument\n", argv[i - 1]);
+        return 2;
+      }
+      if (arg == "-o" || arg == "--output")
+        output = argv[i];
+      else {
+        std::string_view v(argv[i]);
+        auto parsed = std::from_chars(v.data(), v.data() + v.size(), selected);
+        if (parsed.ec != std::errc{} || parsed.ptr != v.data() + v.size() ||
+            selected == 0) {
+          std::fputs("ERROR: format must be a positive format number\n",
+                     stderr);
+          return 2;
+        }
+      }
+    } else if (!arg.empty() && arg[0] == '-') {
+      std::fprintf(stderr, "ERROR: unknown option: %s\n", argv[i]);
       return 2;
-    }
-    nth = std::strcmp(argv[1], "--nth") == 0;
-    std::string_view text(argv[2]);
-    auto [end, error] =
-        std::from_chars(text.data(), text.data() + text.size(), count);
-    if (error != std::errc{} || end != text.data() + text.size() ||
-        count == 0) {
-      std::fputs("N must be a positive 64-bit integer.\n", stderr);
-      return 2;
-    }
+    } else
+      urls.push_back(argv[i]);
   }
-  std::signal(SIGINT, stop);
-#ifdef SIGPIPE
-  std::signal(SIGPIPE, SIG_DFL);
-#endif
-  if (count && !nth) {
-    bool failed = false;
-    const auto status = getmedia_for_each_prime(count, print_prime, &failed);
-    if (failed)
-      return 1;
-    if (status != GETMEDIA_OK && !(status == GETMEDIA_STOPPED && interrupted)) {
-      std::fputs("Prime generation failed.\n", stderr);
-      return 1;
-    }
-    return std::fflush(stdout) == 0 ? 0 : 1;
+  if (urls.empty()) {
+    help();
+    return argc == 1 ? 0 : 2;
   }
-  getmedia_iterator *raw = nullptr;
-  if (getmedia_iterator_create(&raw) != GETMEDIA_OK)
+  getmedia_context_options options;
+  getmedia_context_options_init(&options);
+  options.allow_private_network = private_network ? 1U : 0U;
+  getmedia_context *raw = nullptr;
+  auto status = getmedia_context_create(&options, &raw);
+  if (status != GETMEDIA_STREAM_OK) {
+    std::fprintf(stderr, "ERROR: cannot create context (%d)\n", status);
     return 1;
-  std::unique_ptr<getmedia_iterator, decltype(&getmedia_iterator_destroy)> it(
-      raw, getmedia_iterator_destroy);
-  for (uint64_t i = 0; !interrupted && (count == 0 || i < count); ++i) {
-    uint64_t prime = 0;
-    if (getmedia_iterator_next(it.get(), &prime) != GETMEDIA_OK) {
-      std::fputs("Prime generation failed.\n", stderr);
-      return 1;
+  }
+  std::unique_ptr<getmedia_context, decltype(&getmedia_context_close)> context(
+      raw, getmedia_context_close);
+  int result = 0;
+  for (const char *url : urls) {
+    getmedia_media *snapshot = nullptr;
+    status = getmedia_extract_url(context.get(), url, 30000, &snapshot);
+    if (status != GETMEDIA_STREAM_OK) {
+      std::fprintf(stderr, "ERROR: extraction failed for %s (status %d)\n", url,
+                   status);
+      result = 1;
+      continue;
     }
-    if (!nth || i + 1 == count) {
-      if (std::printf("%llu\n", static_cast<unsigned long long>(prime)) < 0 ||
-          std::ferror(stdout))
-        return 1;
+    std::unique_ptr<getmedia_media, decltype(&getmedia_media_release)> media(
+        snapshot, getmedia_media_release);
+    size_t count = getmedia_media_format_count(media.get());
+    size_t index = selected ? selected - 1 : 0;
+    if (index >= count) {
+      std::fprintf(stderr, "ERROR: format %zu is unavailable for %s\n",
+                   selected, url);
+      result = 1;
+      continue;
+    }
+    if (json) {
+      std::fputs("{\"url\":", stdout);
+      json_string(getmedia_media_source_url(media.get()));
+      std::fputs(",\"title\":", stdout);
+      json_string(getmedia_media_title(media.get()));
+      std::fputs(",\"description\":", stdout);
+      json_string(getmedia_media_description(media.get()));
+      std::fputs(",\"formats\":[", stdout);
+      for (size_t i = 0; i < count; ++i) {
+        if (i)
+          std::putchar(',');
+        std::printf("{\"format_id\":\"%zu\",\"url\":", i + 1);
+        json_string(getmedia_media_format_url(media.get(), i));
+        std::fputs(",\"protocol\":", stdout);
+        json_string(
+            transport_name(getmedia_media_format_transport(media.get(), i)));
+        std::putchar('}');
+      }
+      std::puts("]}");
+    }
+    if (list) {
+      std::puts("ID  PROTOCOL  URL");
+      for (size_t i = 0; i < count; ++i)
+        std::printf(
+            "%zu   %s    %s\n", i + 1,
+            transport_name(getmedia_media_format_transport(media.get(), i)),
+            getmedia_media_format_url(media.get(), i));
+    }
+    const char *media_url = getmedia_media_format_url(media.get(), index);
+    int transport = getmedia_media_format_transport(media.get(), index);
+    if (get_url)
+      std::puts(media_url);
+    if (list || json || get_url || skip)
+      continue;
+    std::string path = output;
+    replace_all(path, "%(title)s",
+                safe_title(getmedia_media_title(media.get())));
+    replace_all(path, "%(ext)s", extension(media_url, transport));
+    std::error_code ec;
+    std::u8string utf8_path(path.begin(), path.end());
+    bool exists = std::filesystem::exists(std::filesystem::path(utf8_path), ec);
+    if (ec || (exists && !force)) {
+      std::fprintf(stderr, "ERROR: output exists or cannot be checked: %s\n",
+                   path.c_str());
+      result = 1;
+      continue;
+    }
+    getmedia_download_options download;
+    getmedia_download_options_init(&download);
+    download.transport = static_cast<uint32_t>(transport);
+    download.timeout_ms = 30000;
+    std::fprintf(stderr, "[download] Destination: %s\n", path.c_str());
+    status = getmedia_download_file(context.get(), media_url, path.c_str(),
+                                    &download);
+    if (status != GETMEDIA_STREAM_OK) {
+      std::fprintf(stderr, "ERROR: download failed (status %d)\n", status);
+      result = 1;
     }
   }
-  return std::fflush(stdout) == 0 ? 0 : 1;
+  return result;
 }

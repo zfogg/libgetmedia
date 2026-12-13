@@ -1,4 +1,4 @@
-"""Lazy Python bindings for the native libgetmedia prime sieve."""
+"""Python bindings for the native libgetmedia SDK."""
 
 from __future__ import annotations
 
@@ -7,7 +7,6 @@ import ctypes.util
 import os
 from pathlib import Path
 import sys
-from typing import Iterator
 
 
 class NativeError(RuntimeError):
@@ -58,70 +57,15 @@ def _load_library() -> ctypes.CDLL:
         ) from error
     # Keep explicitly configured search directories alive for delayed imports.
     lib._getmedia_dll_directories = dll_directories
-    handle = ctypes.c_void_p
-    uint = ctypes.c_uint64
-    lib.getmedia_iterator_create.argtypes = [ctypes.POINTER(handle)]
-    lib.getmedia_iterator_create.restype = ctypes.c_int
-    lib.getmedia_iterator_next.argtypes = [handle, ctypes.POINTER(uint)]
-    lib.getmedia_iterator_next.restype = ctypes.c_int
-    lib.getmedia_iterator_destroy.argtypes = [handle]
-    lib.getmedia_iterator_destroy.restype = None
-    lib.getmedia_nth.argtypes = [uint, ctypes.POINTER(uint)]
-    lib.getmedia_nth.restype = ctypes.c_int
     return lib
 
 
-def _check(status: int) -> None:
-    if status:
-        raise NativeError(f"Native prime generator returned status {status}")
-
-
-def nth(n: int) -> int:
-    """Return the one-based nth prime without storing the preceding primes."""
-    if not isinstance(n, int) or not 0 < n <= (1 << 64) - 1:
-        raise ValueError("n must be a positive 64-bit integer")
-    result = ctypes.c_uint64()
-    _check(_load_library().getmedia_nth(n, ctypes.byref(result)))
-    return result.value
-
-
-class Primes(Iterator[int]):
-    """Pull primes lazily; close the iterator or use it as a context manager."""
-
-    def __init__(self) -> None:
-        self._library = _load_library()
-        self._handle = ctypes.c_void_p()
-        _check(self._library.getmedia_iterator_create(ctypes.byref(self._handle)))
-
-    def __iter__(self) -> Primes:
-        return self
-
-    def __next__(self) -> int:
-        if not self._handle:
-            raise StopIteration
-        value = ctypes.c_uint64()
-        status = self._library.getmedia_iterator_next(self._handle, ctypes.byref(value))
-        if status == 3:
-            self.close()
-            raise StopIteration
-        _check(status)
-        return value.value
-
-    def close(self) -> None:
-        """Release the native iterator; repeated calls are harmless."""
-        handle = getattr(self, "_handle", None)
-        if handle:
-            self._library.getmedia_iterator_destroy(handle)
-            self._handle = ctypes.c_void_p()
-
-    def __enter__(self) -> Primes:
-        return self
-
-    def __exit__(self, *args: object) -> None:
-        self.close()
-
-    def __del__(self) -> None:
-        self.close()
+def version() -> str:
+    """Return the native library version."""
+    lib = _load_library()
+    lib.getmedia_version.argtypes = []
+    lib.getmedia_version.restype = ctypes.c_char_p
+    return lib.getmedia_version().decode("utf-8")
 
 
 from .stream import (

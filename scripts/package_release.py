@@ -342,8 +342,6 @@ def main() -> int:
     )
     executable = identity["cli_name"] + (".exe" if args.os == "windows" else "")
     check_binary(build / executable, args.os, args.arch)
-    if run(str(build / executable), "--nth", "10", capture=True).strip() != "29":
-        raise ValueError("release CLI produced an unexpected result")
     if not run(str(build / executable), "--version", capture=True).startswith(version):
         raise ValueError("release CLI version and VERSION disagree")
     check_linkage(build / executable, args.os, library_name, False, os.environ.copy())

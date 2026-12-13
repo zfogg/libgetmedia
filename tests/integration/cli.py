@@ -1,77 +1,75 @@
 #!/usr/bin/env python3
-"""Exercise the CLI with bounded subprocesses, including a closed pipe."""
+"""Exercise media CLI behavior against a deterministic local server."""
 
+import http.server
+import json
+from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import threading
-import queue
 
 cli = sys.argv[1]
 
 
-def run(*args: str) -> subprocess.CompletedProcess:
-    return subprocess.run([cli, *args], capture_output=True, text=True, timeout=15)
+def run(*args):
+    return subprocess.run(
+        [cli, *map(str, args)], capture_output=True, text=True, timeout=15
+    )
 
 
-assert run("--nth", "10").stdout == "29\n"
-assert run("--to-nth", "5").stdout == "2\n3\n5\n7\n11\n"
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = (
+            b'<html><head><title>Test clip</title><meta property="og:video" content="/video.mp4"></head></html>'
+            if self.path == "/page"
+            else b"hello media"
+        )
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
-# The first output must arrive while a much larger bounded traversal is still
-# running, including when stdout is a pipe rather than a terminal.
-stream = subprocess.Popen([cli, "--to-nth", "1000000000"], stdout=subprocess.PIPE)
-lines = queue.Queue()
-assert stream.stdout is not None
-threading.Thread(
-    target=lambda: lines.put(stream.stdout.readline()), daemon=True
-).start()
-try:
-    assert lines.get(timeout=15).rstrip(b"\r\n") == b"2"
-    assert stream.poll() is None
-finally:
-    stream.terminate()
-    stream.wait(timeout=15)
-    stream.stdout.close()
+    def log_message(self, *_args):
+        pass
+
+
 assert "Usage:" in run("--help").stdout
-version = run("--version")
-assert (
-    version.returncode == 0
-    and version.stdout.strip()
-    and len(version.stdout.splitlines()) == 1
-)
-for args in [
-    ("--nth", "0"),
-    ("--nth", "-1"),
-    ("--nth", "1x"),
-    ("--nth", "18446744073709551616"),
-    ("--nth", "2", "--to-nth", "3"),
-]:
-    result = run(*args)
-    assert result.returncode != 0 and result.stderr, args
-
-process = subprocess.Popen([cli], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-assert process.stdout is not None
-consumer = subprocess.Popen(
-    [
-        sys.executable,
-        "-c",
-        "import sys; [sys.stdout.buffer.write(sys.stdin.buffer.readline()) for _ in range(10)]",
-    ],
-    stdin=process.stdout,
-    stdout=subprocess.PIPE,
-    stderr=subprocess.PIPE,
-)
-process.stdout.close()
-try:
-    actual, errors = consumer.communicate(timeout=15)
-    assert consumer.returncode == 0, errors
-    assert actual.decode().splitlines() == [
-        str(p) for p in (2, 3, 5, 7, 11, 13, 17, 19, 23, 29)
-    ]
-    process.wait(timeout=15)
-finally:
-    if consumer.poll() is None:
-        consumer.kill()
-        consumer.wait()
-    if process.poll() is None:
-        process.kill()
-        process.wait()
+assert run("--version").returncode == 0
+assert run("--nth", "10").returncode != 0
+assert run("-f", "best", "https://example.com/a.mp4").returncode != 0
+with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        base = f"http://127.0.0.1:{server.server_port}"
+        page = base + "/page"
+        assert run("-J", page).returncode != 0
+        result = run("--allow-private-network", "-J", page)
+        assert result.returncode == 0, result.stderr
+        data = json.loads(result.stdout)
+        assert (
+            data["title"] == "Test clip"
+            and data["formats"][0]["url"] == base + "/video.mp4"
+        )
+        assert "direct" in run("--allow-private-network", "-F", page).stdout
+        assert (
+            run("--allow-private-network", "-g", "-f", "1", page).stdout.strip()
+            == base + "/video.mp4"
+        )
+        assert run("--allow-private-network", "-f", "2", page).returncode != 0
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "clip.mp4"
+            result = run("--allow-private-network", "-o", path, page)
+            assert result.returncode == 0, result.stderr
+            assert path.read_bytes() == b"hello media"
+            assert run("--allow-private-network", "-o", path, page).returncode != 0
+            assert (
+                run(
+                    "--allow-private-network", "--force-overwrites", "-o", path, page
+                ).returncode
+                == 0
+            )
+    finally:
+        server.shutdown()
+        thread.join()

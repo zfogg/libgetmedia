@@ -65,10 +65,14 @@ def main():
         if "Building " in output or "Linking " in output:
             raise AssertionError("no-op build compiled or linked:\n" + output)
         cases = [
-            ("src/lib.c", ("src/lib.c",), ("src/cli/main.cpp",)),
-            ("src/cli/main.cpp", ("src/cli/main.cpp",), ("src/lib.c",)),
-            ("include/libgetmedia/lib.h", ("src/lib.c", "src/cli/main.cpp"), ()),
-            ("tests/unit/prime_tests.cpp", (), ("src/lib.c", "src/cli/main.cpp")),
+            ("src/media/hls/playlist.c", ("playlist.c",), ("src/cli/main.cpp",)),
+            ("src/cli/main.cpp", ("src/cli/main.cpp",), ("playlist.c",)),
+            ("include/libgetmedia/lib.h", ("src/version.c", "src/cli/main.cpp"), ()),
+            (
+                "tests/unit/test.c",
+                ("tests/unit/test.c",),
+                ("src/version.c", "src/cli/main.cpp"),
+            ),
         ]
         for name, required, forbidden in cases:
             path = root / name

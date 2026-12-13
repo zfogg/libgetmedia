@@ -175,7 +175,7 @@ jobs:
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .cmake-cache/*/src
-          key: deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ matrix.name }}-${{ hashFiles('cmake/Testing.cmake', 'deps/raplace/Cargo.lock', 'scripts/ci-tools-requirements.txt') }}
+          key: deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ matrix.name }}-${{ hashFiles('deps/raplace/Cargo.lock', 'scripts/ci-tools-requirements.txt') }}
       - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
         with:
           version: v0.21.0

@@ -208,6 +208,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return
         if self.path == "/slow":
             time.sleep(0.3)
+        if self.path == "/blocked":
+            time.sleep(10)
         if body is None:
             body = (
                 (bytes(range(251)) * 9000) if self.path == "/large" else b"hello media"
