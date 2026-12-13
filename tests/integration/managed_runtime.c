@@ -99,6 +99,19 @@ int main(int argc, char **argv) {
   CHECK(gm_stream_read(post_stream, post_result, sizeof(post_result) - 1,
                        &post_count, &post_error) == 1);
   gm_stream_close(post_stream);
+  CHECK(!gm_runtime_open_youtube_post(runtime, post_url, "{}", "bad\r\nheader",
+                                      5000, CURL_MAX_WRITE_SIZE, &post_stream));
+  CHECK(gm_stream_read(post_stream, post_result, sizeof(post_result) - 1,
+                       &post_count, &post_error) == -1);
+  gm_stream_close(post_stream);
+  gm_runtime *restricted = NULL;
+  CHECK(!gm_runtime_create(0, &restricted));
+  CHECK(!gm_runtime_open_youtube_post(restricted, post_url, "{}", "visitor-123",
+                                      5000, CURL_MAX_WRITE_SIZE, &post_stream));
+  CHECK(gm_stream_read(post_stream, post_result, sizeof(post_result) - 1,
+                       &post_count, &post_error) == -1);
+  gm_stream_close(post_stream);
+  CHECK(!gm_runtime_close(restricted));
   char large[1024];
   CHECK(snprintf(large, sizeof(large), "%slarge", argv[1]) <
         (int)sizeof(large));

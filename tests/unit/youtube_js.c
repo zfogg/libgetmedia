@@ -4,6 +4,9 @@
 #include <string.h>
 int main(int argc, char **argv) {
   char *result = NULL;
+  if (gm_youtube_js_solve("x", 8 * 1024 * 1024 + 1, "[]", &result) == 0 ||
+      result)
+    return 1;
   if (gm_youtube_js_solve("bad", 3, "not-json", &result) == 0 || result)
     return 1;
   if (argc == 1)

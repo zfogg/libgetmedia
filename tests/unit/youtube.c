@@ -129,6 +129,18 @@ int main(void) {
           GETMEDIA_STREAM_OK ||
       posted != 2 || emitted != 3)
     return 6;
+  fixture =
+      "{\"VISITOR_DATA\":\"visitor-123\",\"jsUrl\":\"https://evil.example/"
+      "base.js\"} "
+      "ytInitialPlayerResponse = {\"playabilityStatus\":{\"status\":\"OK\"},"
+      "\"videoDetails\":{\"videoId\":\"abcDEF123_-\",\"title\":\"Sample\"},"
+      "\"streamingData\":{\"formats\":[{\"url\":\"https://media.example/"
+      "video.mp4\"}]}};";
+  expected_url = "https://media.example/video.mp4";
+  if (e->extract(&host, "https://youtu.be/abcDEF123_-", &handled) !=
+          GETMEDIA_STREAM_OK ||
+      posted != 2 || emitted != 4 || malicious_player)
+    return 7;
   fixture = "ytInitialPlayerResponse = "
             "{\"playabilityStatus\":{\"status\":\"LOGIN_REQUIRED\"}};";
   if (e->extract(&host, "https://youtu.be/abcDEF123_-", &handled) !=

@@ -428,9 +428,6 @@ static getmedia_stream_status youtube_extract(const gm_extractor_host *host,
       status = host->format(host->user, direct, GETMEDIA_FORMAT_DIRECT);
 #endif
   }
-  const char *hls = safe_string(yyjson_obj_get(streaming, "hlsManifestUrl"));
-  if (status == GETMEDIA_STREAM_OK && hls)
-    status = host->format(host->user, hls, GETMEDIA_FORMAT_HLS);
   free(player);
   free(visitor);
   free(js_path);

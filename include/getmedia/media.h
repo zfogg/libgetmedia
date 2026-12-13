@@ -18,9 +18,10 @@ typedef enum getmedia_format_transport {
  * recognition is extension-based; HTML discovery supports Open Graph video or
  * audio and ordinary video/audio/source tags. Public PeerTube watch URLs use
  * the instance's video API for metadata and direct/HLS formats, with generic
- * HTML fallback for non-PeerTube pages. No JavaScript is executed. On failure
- * *out is NULL. Context close must be serialized with this call. A snapshot
- * survives context shutdown. */
+ * HTML fallback for non-PeerTube pages. Public YouTube URLs use the player API
+ * and may execute player JavaScript in the embedded restricted runtime when
+ * enabled. On failure *out is NULL. Context close must be serialized with this
+ * call. A snapshot survives context shutdown. */
 GETMEDIA_EXPORT getmedia_stream_status
 getmedia_extract_url(getmedia_context *context, const char *url,
                      uint32_t timeout_ms, getmedia_media **out);
