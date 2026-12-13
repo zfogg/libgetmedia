@@ -109,10 +109,13 @@ void getmedia_stream_close(getmedia_stream *stream) {
 
 enum { MAX_PLAYLIST_BYTES = 1024 * 1024, MAX_SEGMENTS = 10000 };
 
-getmedia_stream_status gm_fetch_bounded(getmedia_context *context,
-                                        const char *url, uint32_t timeout_ms,
-                                        unsigned char **output, size_t *size) {
-  unsigned char *data = malloc(MAX_PLAYLIST_BYTES + 1);
+getmedia_stream_status gm_fetch_with_limit(getmedia_context *context,
+                                           const char *url, uint32_t timeout_ms,
+                                           size_t limit, unsigned char **output,
+                                           size_t *size) {
+  if (!limit || limit > 8 * 1024 * 1024)
+    return GETMEDIA_STREAM_INVALID_ARGUMENT;
+  unsigned char *data = malloc(limit + 1);
   if (!data)
     return GETMEDIA_STREAM_INTERNAL_ERROR;
   gm_stream *input = NULL;
@@ -124,13 +127,12 @@ getmedia_stream_status gm_fetch_bounded(getmedia_context *context,
   size_t length = 0, count = 0;
   CURLcode error = CURLE_OK;
   int result = 0;
-  while (length <= MAX_PLAYLIST_BYTES &&
-         (result = gm_stream_read(input, data + length,
-                                  MAX_PLAYLIST_BYTES + 1 - length, &count,
-                                  &error)) == 0)
+  while (length <= limit &&
+         (result = gm_stream_read(input, data + length, limit + 1 - length,
+                                  &count, &error)) == 0)
     length += count;
   gm_stream_close(input);
-  if (length > MAX_PLAYLIST_BYTES) {
+  if (length > limit) {
     free(data);
     return GETMEDIA_STREAM_LIMIT_EXCEEDED;
   }
@@ -141,6 +143,13 @@ getmedia_stream_status gm_fetch_bounded(getmedia_context *context,
   *output = data;
   *size = length;
   return GETMEDIA_STREAM_OK;
+}
+
+getmedia_stream_status gm_fetch_bounded(getmedia_context *context,
+                                        const char *url, uint32_t timeout_ms,
+                                        unsigned char **output, size_t *size) {
+  return gm_fetch_with_limit(context, url, timeout_ms, MAX_PLAYLIST_BYTES,
+                             output, size);
 }
 
 static getmedia_stream_status

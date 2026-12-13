@@ -12,6 +12,9 @@ typedef struct gm_extractor_host {
   void *user;
   getmedia_stream_status (*fetch)(void *user, const char *url,
                                   unsigned char **data, size_t *length);
+  getmedia_stream_status (*fetch_limited)(void *user, const char *url,
+                                          size_t limit, unsigned char **data,
+                                          size_t *length);
   getmedia_stream_status (*text)(void *user, const char *value,
                                  int description);
   getmedia_stream_status (*format)(void *user, const char *url, int transport);
@@ -29,5 +32,6 @@ typedef struct gm_extractor {
 } gm_extractor;
 
 extern const gm_extractor gm_peertube_extractor;
+extern const gm_extractor gm_youtube_extractor;
 extern const gm_extractor gm_generic_extractor;
 #endif

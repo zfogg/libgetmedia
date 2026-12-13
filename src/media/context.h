@@ -12,5 +12,9 @@ struct getmedia_context {
 getmedia_stream_status gm_fetch_bounded(getmedia_context *context,
                                         const char *url, uint32_t timeout_ms,
                                         unsigned char **data, size_t *length);
+getmedia_stream_status gm_fetch_with_limit(getmedia_context *context,
+                                           const char *url, uint32_t timeout_ms,
+                                           size_t limit, unsigned char **data,
+                                           size_t *length);
 
 #endif

@@ -128,6 +128,7 @@ function(getmedia_library target kind exported)
       src/media/hls/live.c
       src/media/dash/manifest.c
       src/media/extract.c
+      src/extractors/youtube.c
       src/extractors/peertube.c
       src/extractors/generic.c
       $<TARGET_OBJECTS:getmedia-yyjson>
@@ -309,6 +310,16 @@ if(GETMEDIA_BUILD_TESTS)
   find_package(Python3 3.11 REQUIRED COMPONENTS Interpreter)
 endif()
 if(GETMEDIA_BUILD_TESTS)
+  add_executable(getmedia-youtube-test tests/unit/youtube.c
+                 src/extractors/youtube.c $<TARGET_OBJECTS:getmedia-yyjson>)
+  getmedia_configure_target(getmedia-youtube-test)
+  target_include_directories(
+    getmedia-youtube-test
+    PRIVATE
+      "${GETMEDIA_YYJSON_SOURCE}/src" "${PROJECT_SOURCE_DIR}/include"
+      "${PROJECT_BINARY_DIR}/generated")
+  target_link_libraries(getmedia-youtube-test PRIVATE PkgConfig::GETMEDIA_CURL)
+  add_test(NAME youtube-extractor COMMAND getmedia-youtube-test)
   add_executable(getmedia-recast-test tests/unit/recast_cleanup.c)
   target_include_directories(
     getmedia-recast-test
