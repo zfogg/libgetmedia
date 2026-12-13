@@ -3,8 +3,8 @@ revision = 5
 requires-python = ">=3.11"
 
 [[package]]
-name = "cxx-template-docs"
-version = "0.5.0"
+name = "libgetmedia-docs"
+version = "0.1.0"
 source = { virtual = "." }
 
 [package.dev-dependencies]

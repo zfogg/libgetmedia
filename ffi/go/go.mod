@@ -1,3 +1,3 @@
-module github.com/zfogg/cxx-template/ffi/go
+module github.com/zfogg/libgetmedia/ffi/go
 
 go 1.22

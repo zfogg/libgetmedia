@@ -3,12 +3,12 @@
 version = 4
 
 [[package]]
-name = "cxx-template"
-version = "0.5.0"
+name = "libgetmedia"
+version = "0.1.0"
 dependencies = [
- "cxx-template-sys",
+ "libgetmedia-sys",
 ]
 
 [[package]]
-name = "cxx-template-sys"
-version = "0.5.0"
+name = "libgetmedia-sys"
+version = "0.1.0"

@@ -1,3 +1,3 @@
 cmake_minimum_required(VERSION 4.5)
-project(cxx-template-docs NONE)
+project(libgetmedia-docs NONE)
 include(targets.cmake)

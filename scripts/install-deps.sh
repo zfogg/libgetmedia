@@ -20,8 +20,8 @@ for arg in "$@"; do
 	esac
 done
 if $ci; then
-	: "${CXX_TEMPLATE_SETUP_BUILD_TYPE:=Release}"
-	export CXX_TEMPLATE_SETUP_BUILD_TYPE
+	: "${GETMEDIA_SETUP_BUILD_TYPE:=Release}"
+	export GETMEDIA_SETUP_BUILD_TYPE
 	if ! command -v cmake >/dev/null 2>&1 || ! command -v ninja >/dev/null 2>&1 || ! command -v uv >/dev/null 2>&1 ||
 		! python3 -c 'import re,subprocess; s=subprocess.check_output(["cmake","--version"],text=True); m=re.search(r"cmake version (\d+)\.(\d+)",s); raise SystemExit(0 if m and tuple(map(int,m.groups())) >= (4,5) else 1)'; then
 		ci_bin=$(python3 scripts/install-ci-tools.py)

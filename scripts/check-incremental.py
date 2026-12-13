@@ -23,7 +23,7 @@ def run(*args, cwd, capture=False, env=None):
 
 
 def main():
-    with tempfile.TemporaryDirectory(prefix="cxx-template-incremental-") as temp:
+    with tempfile.TemporaryDirectory(prefix="libgetmedia-incremental-") as temp:
         root = Path(temp) / "project"
         run("git", "clone", "--quiet", "--no-hardlinks", str(ROOT), str(root), cwd=ROOT)
         run("git", "submodule", "update", "--init", "--recursive", cwd=root)
@@ -67,7 +67,7 @@ def main():
         cases = [
             ("src/lib.c", ("src/lib.c",), ("src/cli/main.cpp",)),
             ("src/cli/main.cpp", ("src/cli/main.cpp",), ("src/lib.c",)),
-            ("include/cxx-template/lib.h", ("src/lib.c", "src/cli/main.cpp"), ()),
+            ("include/libgetmedia/lib.h", ("src/lib.c", "src/cli/main.cpp"), ()),
             ("tests/unit/prime_tests.cpp", (), ("src/lib.c", "src/cli/main.cpp")),
         ]
         for name, required, forbidden in cases:

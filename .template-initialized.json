@@ -1,0 +1,17 @@
+{
+  "project_name": "libgetmedia",
+  "owner": "zfogg",
+  "repository": "libgetmedia",
+  "description": "A native C and C++ project",
+  "version": "0.1.0",
+  "symbol_prefix": "getmedia",
+  "library_name": "getmedia",
+  "cli_name": "getmedia",
+  "rust_package": "libgetmedia",
+  "rust_sys_package": "libgetmedia-sys",
+  "go_module": "github.com/zfogg/libgetmedia/ffi/go",
+  "go_package": "libgetmedia",
+  "without_rust": false,
+  "without_go": false,
+  "without_python": false
+}

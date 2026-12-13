@@ -124,7 +124,7 @@ jobs:
       CMAKE_BUILD_PARALLEL_LEVEL: 2
       CTEST_PARALLEL_LEVEL: 2
       SCCACHE_GHA_ENABLED: "true"
-      CXX_TEMPLATE_SETUP_BUILD_TYPE: ${{ matrix.build_type }}
+      GETMEDIA_SETUP_BUILD_TYPE: ${{ matrix.build_type }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -154,7 +154,7 @@ jobs:
         shell: bash
         run: |
           sudo apt-get update
-          sudo apt-get install -y llvm-20-dev libclang-20-dev
+          sudo apt-get install -y llvm-20-dev libclang-20-dev libcurl4-openssl-dev libuv1-dev libxml2-dev libavformat-dev libavcodec-dev libavutil-dev libswresample-dev ffmpeg pkg-config mold
           echo 'RECAST_LLVM_DEV_ROOT=/usr/lib/llvm-20' >> "$GITHUB_ENV"
       - name: Locate LLVM development libraries for Recast
         if: runner.os == 'macOS'
@@ -164,26 +164,30 @@ jobs:
           echo "RECAST_LLVM_DEV_ROOT=$(brew --prefix llvm)" >> "$GITHUB_ENV"
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
-          path: .cmake-cache
-          key: deps-${{ runner.os }}-${{ runner.arch }}-${{ matrix.name }}-${{ hashFiles('cmake/Testing.cmake', 'deps/raplace/Cargo.lock', 'scripts/ci-tools-requirements.txt') }}
+          path: .cmake-cache/*/src
+          key: deps-v2-${{ runner.os }}-${{ runner.arch }}-${{ matrix.name }}-${{ hashFiles('cmake/Testing.cmake', 'deps/raplace/Cargo.lock', 'scripts/ci-tools-requirements.txt') }}
       - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
         with:
           version: v0.21.0
       - name: Install pinned CMake and Ninja
         run: python scripts/install-ci-tools.py
+      - name: Verify independent CI tool environments
+        run: python tests/integration/test_ci_tools.py
       - name: Configure
         run: >-
           cmake -S . -B build/ci -G Ninja
           -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
           -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
-          -DCXX_TEMPLATE_BUILD_SHARED=${{ matrix.shared }}
-          -DCXX_TEMPLATE_BUILD_STATIC=${{ matrix.static }}
-          -DCXX_TEMPLATE_BUILD_RUST=${{ matrix.bindings }}
-          -DCXX_TEMPLATE_BUILD_GO=${{ matrix.bindings }}
-          -DCXX_TEMPLATE_BUILD_PYTHON=${{ matrix.bindings }}
-          -DCXX_TEMPLATE_ENABLE_ASAN=${{ matrix.sanitizer }}
-          -DCXX_TEMPLATE_ENABLE_UBSAN=${{ matrix.sanitizer }}
-          -DCXX_TEMPLATE_WARNINGS_AS_ERRORS=ON
+          -DGETMEDIA_BUILD_SHARED=${{ matrix.shared }}
+          -DGETMEDIA_BUILD_STATIC=${{ matrix.static }}
+          -DGETMEDIA_BUILD_RUST=${{ matrix.bindings }}
+          -DGETMEDIA_BUILD_GO=${{ matrix.bindings }}
+          -DGETMEDIA_BUILD_PYTHON=${{ matrix.bindings }}
+          -DGETMEDIA_EXPERIMENTAL_HTTP=${{ runner.os == 'Linux' && 'ON' || 'OFF' }}
+          -DGETMEDIA_ENABLE_FFMPEG=${{ matrix.name == 'linux-debug-both' && 'ON' || 'OFF' }}
+          -DGETMEDIA_ENABLE_ASAN=${{ matrix.sanitizer }}
+          -DGETMEDIA_ENABLE_UBSAN=${{ matrix.sanitizer }}
+          -DGETMEDIA_WARNINGS_AS_ERRORS=ON
       - name: Verify AppleClang Recast regression settings
         if: matrix.name == 'macos-debug-both'
         run: python tests/integration/check_recast_appleclang.py build/ci
@@ -191,7 +195,7 @@ jobs:
       - run: ctest --test-dir build/ci --output-on-failure --output-junit test-results.xml --parallel 2
       - name: Verify compiler-cache hits in clean build trees
         if: matrix.name == 'linux-debug-both'
-        run: python scripts/check-sccache.py
+        run: GETMEDIA_CACHE_CHECK_EXPERIMENTAL=1 python scripts/check-sccache.py
       - name: Compiler-cache statistics
         run: sccache --show-stats
 

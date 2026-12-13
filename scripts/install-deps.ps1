@@ -2,8 +2,8 @@ param([switch]$NoHooks, [switch]$WithGo)
 $ErrorActionPreference = 'Stop'
 $isCi = $env:CI -eq 'true'
 if ($isCi -and $env:RELEASE_ARCH -eq 'x86_64') {
-    $llvmArchive = Join-Path $env:RUNNER_TEMP 'cxx-template-llvm.tar.xz'
-    $llvmRoot = Join-Path $env:RUNNER_TEMP 'cxx-template-llvm'
+    $llvmArchive = Join-Path $env:RUNNER_TEMP 'libgetmedia-llvm.tar.xz'
+    $llvmRoot = Join-Path $env:RUNNER_TEMP 'libgetmedia-llvm'
     New-Item -ItemType Directory -Force $llvmRoot | Out-Null
     Invoke-WebRequest -Uri 'https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.5/clang%2Bllvm-23.1.5-x86_64-pc-windows-msvc.tar.xz' -OutFile $llvmArchive
     & "$env:SystemRoot/System32/tar.exe" -xf $llvmArchive -C $llvmRoot --strip-components 1
@@ -11,12 +11,12 @@ if ($isCi -and $env:RELEASE_ARCH -eq 'x86_64') {
     $llvmBin = Join-Path $llvmRoot 'bin'
     $env:PATH = "$llvmBin;$env:PATH"
     $llvmBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-    "CXX_TEMPLATE_RELEASE_CC=$llvmBin/clang.exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-    "CXX_TEMPLATE_RELEASE_CXX=$llvmBin/clang++.exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+    "GETMEDIA_RELEASE_CC=$llvmBin/clang.exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+    "GETMEDIA_RELEASE_CXX=$llvmBin/clang++.exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 }
 if ($isCi) {
     $NoHooks = $true
-    if (-not $env:CXX_TEMPLATE_SETUP_BUILD_TYPE) { $env:CXX_TEMPLATE_SETUP_BUILD_TYPE = 'Release' }
+    if (-not $env:GETMEDIA_SETUP_BUILD_TYPE) { $env:GETMEDIA_SETUP_BUILD_TYPE = 'Release' }
     $needsTools = -not (Get-Command cmake -ErrorAction SilentlyContinue) -or -not (Get-Command ninja -ErrorAction SilentlyContinue) -or -not (Get-Command uv -ErrorAction SilentlyContinue)
     if (-not $needsTools) {
         $version = (cmake --version | Select-Object -First 1) -replace '^cmake version ', ''

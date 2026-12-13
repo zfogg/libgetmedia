@@ -1,13 +1,34 @@
 cmake_minimum_required(VERSION 4.5)
+# Prefer Clang for a new build tree, while leaving toolchain files, CC/CXX and
+# explicit -DCMAKE_*_COMPILER choices in control.
+if(NOT DEFINED CMAKE_TOOLCHAIN_FILE AND NOT DEFINED ENV{CMAKE_TOOLCHAIN_FILE})
+  foreach(_lang C CXX)
+    if(_lang STREQUAL "C")
+      set(_env_compiler CC)
+      set(_preferred_compiler clang)
+    else()
+      set(_env_compiler CXX)
+      set(_preferred_compiler clang++)
+    endif()
+    if(NOT DEFINED CMAKE_${_lang}_COMPILER
+       AND "$ENV{${_env_compiler}}" STREQUAL "")
+      find_program(_getmedia_${_lang}_compiler NAMES ${_preferred_compiler})
+      if(_getmedia_${_lang}_compiler)
+        set(CMAKE_${_lang}_COMPILER "${_getmedia_${_lang}_compiler}"
+            CACHE FILEPATH "${_lang} compiler")
+      endif()
+    endif()
+  endforeach()
+endif()
 if(NOT DEFINED CMAKE_EXPORT_COMPILE_COMMANDS
    OR CMAKE_EXPORT_COMPILE_COMMANDS STREQUAL "")
   set(CMAKE_EXPORT_COMPILE_COMMANDS ON
       CACHE BOOL "Generate the compilation database" FORCE)
 endif()
 project(
-  cxx-template
-  VERSION 0.5.0
-  DESCRIPTION "Reusable native C and C++ project template"
+  libgetmedia
+  VERSION 0.1.0
+  DESCRIPTION "A native C and C++ project"
   LANGUAGES C CXX)
 
 include(GNUInstallDirs)
@@ -16,30 +37,59 @@ include(GenerateExportHeader)
 include(deps/cmake-utils/DependencyCache.cmake)
 include(deps/cmake-utils/CacheLauncher.cmake)
 include(deps/cmake-utils/CxxApi.cmake)
+# Select mold before configuring cache integration so the shared helper does
+# not silently replace the requested linker with LLD for ThinLTO.
+if(NOT DEFINED CMAKE_LINKER_TYPE AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  find_program(GETMEDIA_MOLD_EXECUTABLE NAMES mold)
+  if(GETMEDIA_MOLD_EXECUTABLE)
+    set(CMAKE_LINKER_TYPE MOLD)
+  endif()
+endif()
+set(_getmedia_ipo_explicit FALSE)
+if(DEFINED CMAKE_INTERPROCEDURAL_OPTIMIZATION)
+  set(_getmedia_ipo_explicit TRUE)
+endif()
 cmake_utils_configure_cache_launcher()
 
-option(CXX_TEMPLATE_BUILD_SHARED "Build shared library" ON)
-option(CXX_TEMPLATE_BUILD_STATIC "Build static library" ON)
-option(CXX_TEMPLATE_BUILD_CLI "Build CLI" ON)
-option(CXX_TEMPLATE_BUILD_TESTS "Build tests" ON)
-option(CXX_TEMPLATE_BUILD_BENCHMARKS "Build optional benchmarks" OFF)
-option(CXX_TEMPLATE_BUILD_EXAMPLES "Build examples" OFF)
-option(CXX_TEMPLATE_BUILD_DOCS "Expose documentation targets" OFF)
-set(CXX_TEMPLATE_CLI_LINKAGE "auto"
-    CACHE STRING "CLI linkage: auto, static, or shared")
-set_property(CACHE CXX_TEMPLATE_CLI_LINKAGE PROPERTY STRINGS auto static shared)
-option(CXX_TEMPLATE_WARNINGS_AS_ERRORS "Treat first-party warnings as errors"
-       OFF)
-set(CXX_TEMPLATE_LIBRARY_NAME "cxx-template"
-    CACHE STRING "Native library artifact name")
-set(CXX_TEMPLATE_CLI_NAME "cxx-template" CACHE STRING "CLI executable name")
-include(cmake/CompilerOptions.cmake)
-include(cmake/RecastHost.cmake)
-if(NOT CXX_TEMPLATE_BUILD_SHARED AND NOT CXX_TEMPLATE_BUILD_STATIC)
+option(GETMEDIA_BUILD_SHARED "Build shared library" ON)
+option(GETMEDIA_BUILD_STATIC "Build static library" ON)
+option(GETMEDIA_BUILD_CLI "Build CLI" ON)
+option(GETMEDIA_BUILD_TESTS "Build tests" ON)
+option(GETMEDIA_BUILD_BENCHMARKS "Build optional benchmarks" OFF)
+option(GETMEDIA_BUILD_EXAMPLES "Build examples" OFF)
+option(GETMEDIA_BUILD_DOCS "Expose documentation targets" OFF)
+option(GETMEDIA_EXPERIMENTAL_HTTP "Build the internal curl/libuv transport" OFF)
+option(GETMEDIA_ENABLE_FFMPEG "Build optional FFmpeg remuxing support" OFF)
+if(GETMEDIA_ENABLE_FFMPEG AND NOT GETMEDIA_EXPERIMENTAL_HTTP)
   message(
     FATAL_ERROR
-      "Enable at least one of CXX_TEMPLATE_BUILD_SHARED and CXX_TEMPLATE_BUILD_STATIC"
-  )
+      "GETMEDIA_ENABLE_FFMPEG currently requires GETMEDIA_EXPERIMENTAL_HTTP")
+endif()
+if(GETMEDIA_EXPERIMENTAL_HTTP)
+  find_package(PkgConfig REQUIRED)
+  pkg_check_modules(GETMEDIA_CURL REQUIRED IMPORTED_TARGET libcurl>=7.85.0)
+  pkg_check_modules(GETMEDIA_UV REQUIRED IMPORTED_TARGET libuv)
+  pkg_check_modules(GETMEDIA_XML REQUIRED IMPORTED_TARGET libxml-2.0)
+  if(GETMEDIA_ENABLE_FFMPEG)
+    pkg_check_modules(
+      GETMEDIA_AV
+      REQUIRED
+      IMPORTED_TARGET libavformat libavcodec libavutil libswresample)
+  endif()
+endif()
+set(GETMEDIA_CLI_LINKAGE "auto"
+    CACHE STRING "CLI linkage: auto, static, or shared")
+set_property(CACHE GETMEDIA_CLI_LINKAGE PROPERTY STRINGS auto static shared)
+option(GETMEDIA_WARNINGS_AS_ERRORS "Treat first-party warnings as errors" OFF)
+set(GETMEDIA_LIBRARY_NAME "getmedia"
+    CACHE STRING "Native library artifact name")
+set(GETMEDIA_CLI_NAME "getmedia" CACHE STRING "CLI executable name")
+include(cmake/CompilerOptions.cmake)
+include(cmake/RecastHost.cmake)
+if(NOT GETMEDIA_BUILD_SHARED AND NOT GETMEDIA_BUILD_STATIC)
+  message(
+    FATAL_ERROR
+      "Enable at least one of GETMEDIA_BUILD_SHARED and GETMEDIA_BUILD_STATIC")
 endif()
 
 include(cmake/RaplaceHost.cmake)
@@ -58,19 +108,52 @@ raplace_add_target(
   OUTPUTS
   version.h)
 
-function(cxx_template_library target kind exported)
-  add_library(${target} ${kind} src/lib.c src/version.c)
+function(getmedia_library target kind exported)
+  add_library(
+    ${target} ${kind} src/lib.c src/version.c src/media/hls/playlist.c)
+  if(GETMEDIA_EXPERIMENTAL_HTTP)
+    target_sources(
+      ${target}
+      PRIVATE
+        src/network/http/curl_uv.c
+        src/runtime/runtime.c
+        src/media/stream.c
+        src/media/hls/download.c
+        src/media/hls/live.c
+        src/media/dash/manifest.c
+        src/media/extract.c
+        src/media/checkpoint.c
+        src/media/seek.c
+        src/media/download.c)
+    target_link_libraries(
+      ${target}
+      PRIVATE
+        PkgConfig::GETMEDIA_CURL PkgConfig::GETMEDIA_UV PkgConfig::GETMEDIA_XML)
+    if(GETMEDIA_ENABLE_FFMPEG)
+      target_sources(${target} PRIVATE src/media/remux.c src/media/convert.c)
+      target_link_libraries(${target} PRIVATE PkgConfig::GETMEDIA_AV)
+    endif()
+    if(UNIX)
+      target_compile_definitions(${target} PRIVATE _GNU_SOURCE)
+    endif()
+  endif()
   target_include_directories(
     ${target}
     PRIVATE "${PROJECT_SOURCE_DIR}/deps/recast/include")
   add_dependencies(${target} version_header)
   cmake_utils_set_explicit_api(${target})
-  cxx_template_configure_target(${target})
+  getmedia_configure_target(${target})
+  # Automatically enabled ThinLTO produces bitcode archives that a consumer's
+  # default linker may not understand. Keep the installed static ABI portable;
+  # an explicitly requested IPO setting still takes precedence.
+  if(kind STREQUAL "STATIC" AND NOT _getmedia_ipo_explicit)
+    set_target_properties(${target} PROPERTIES INTERPROCEDURAL_OPTIMIZATION OFF)
+  endif()
   set_target_properties(
     ${target}
     PROPERTIES
       POSITION_INDEPENDENT_CODE YES EXPORT_NAME ${exported} OUTPUT_NAME
-      ${CXX_TEMPLATE_LIBRARY_NAME})
+      ${GETMEDIA_LIBRARY_NAME})
   target_include_directories(
     ${target}
     PUBLIC
@@ -82,57 +165,106 @@ function(cxx_template_library target kind exported)
     PRIVATE "${PROJECT_BINARY_DIR}/generated")
   install(
     TARGETS ${target}
-    EXPORT cxx-templateTargets
+    EXPORT libgetmediaTargets
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
 endfunction()
 
-if(CXX_TEMPLATE_BUILD_SHARED)
-  cxx_template_library(libcxx-template SHARED shared)
+if(GETMEDIA_BUILD_SHARED)
+  getmedia_library(liblibgetmedia SHARED shared)
   set_target_properties(
-    libcxx-template
+    liblibgetmedia
     PROPERTIES VERSION ${PROJECT_VERSION} SOVERSION ${PROJECT_VERSION_MAJOR})
-  add_library(cxx-template::shared ALIAS libcxx-template)
+  add_library(libgetmedia::shared ALIAS liblibgetmedia)
   generate_export_header(
-    libcxx-template
-    BASE_NAME CXX_TEMPLATE
-    EXPORT_FILE_NAME "${PROJECT_BINARY_DIR}/generated/cxx-template/export.h")
+    liblibgetmedia
+    BASE_NAME GETMEDIA
+    EXPORT_FILE_NAME "${PROJECT_BINARY_DIR}/generated/libgetmedia/export.h")
+  set(getmedia_extra_exports)
+  if(GETMEDIA_EXPERIMENTAL_HTTP)
+    list(
+      APPEND
+      getmedia_extra_exports
+      getmedia_context_options_init
+      getmedia_context_create
+      getmedia_context_close
+      getmedia_stream_open_url
+      getmedia_stream_read
+      getmedia_stream_retain
+      getmedia_stream_release
+      getmedia_stream_close
+      getmedia_seekable_stream_open_url
+      getmedia_seekable_stream_size
+      getmedia_seekable_stream_seek
+      getmedia_seekable_stream_read
+      getmedia_seekable_stream_close
+      getmedia_hls_stream_open_url
+      getmedia_hls_stream_read
+      getmedia_hls_stream_retain
+      getmedia_hls_stream_release
+      getmedia_hls_stream_close
+      getmedia_dash_stream_open_url
+      getmedia_dash_stream_read
+      getmedia_dash_stream_retain
+      getmedia_dash_stream_release
+      getmedia_dash_stream_close
+      getmedia_extract_url
+      getmedia_media_source_url
+      getmedia_media_title
+      getmedia_media_description
+      getmedia_media_format_count
+      getmedia_media_format_url
+      getmedia_media_format_transport
+      getmedia_media_release
+      getmedia_download_options_init
+      getmedia_download_metadata_init
+      getmedia_download_probe
+      getmedia_download_to_sink
+      getmedia_download_file
+      getmedia_download_resume_file
+      getmedia_download_checkpoint_file)
+    if(GETMEDIA_ENABLE_FFMPEG)
+      list(APPEND getmedia_extra_exports getmedia_remux_file
+           getmedia_merge_files getmedia_convert_audio_to_wav)
+    endif()
+  endif()
   cmake_utils_assert_exports(
     check-exports
     TARGET
-    libcxx-template
+    liblibgetmedia
     CONFIGURATIONS
     Release
     RelWithDebInfo
     REQUIRED
-    cxx_template_iterator_create
-    cxx_template_iterator_next
-    cxx_template_iterator_destroy
-    cxx_template_nth
-    cxx_template_first
-    cxx_template_for_each_prime
-    cxx_template_version
+    getmedia_iterator_create
+    getmedia_iterator_next
+    getmedia_iterator_destroy
+    getmedia_nth
+    getmedia_first
+    getmedia_for_each_prime
+    getmedia_version
+    ${getmedia_extra_exports}
     FORBIDDEN
     integer_sqrt
     fill_segment)
 endif()
-if(CXX_TEMPLATE_BUILD_STATIC)
-  cxx_template_library(libcxx-template-static STATIC static)
+if(GETMEDIA_BUILD_STATIC)
+  getmedia_library(liblibgetmedia-static STATIC static)
   target_compile_definitions(
-    libcxx-template-static
-    PUBLIC CXX_TEMPLATE_STATIC_DEFINE)
+    liblibgetmedia-static
+    PUBLIC GETMEDIA_STATIC_DEFINE)
   if(WIN32)
     set_target_properties(
-      libcxx-template-static
-      PROPERTIES OUTPUT_NAME "${CXX_TEMPLATE_LIBRARY_NAME}-static")
+      liblibgetmedia-static
+      PROPERTIES OUTPUT_NAME "${GETMEDIA_LIBRARY_NAME}-static")
   endif()
-  add_library(cxx-template::static ALIAS libcxx-template-static)
-  if(NOT CXX_TEMPLATE_BUILD_SHARED)
+  add_library(libgetmedia::static ALIAS liblibgetmedia-static)
+  if(NOT GETMEDIA_BUILD_SHARED)
     generate_export_header(
-      libcxx-template-static
-      BASE_NAME CXX_TEMPLATE
-      EXPORT_FILE_NAME "${PROJECT_BINARY_DIR}/generated/cxx-template/export.h")
+      liblibgetmedia-static
+      BASE_NAME GETMEDIA
+      EXPORT_FILE_NAME "${PROJECT_BINARY_DIR}/generated/libgetmedia/export.h")
   endif()
 endif()
 
@@ -144,54 +276,165 @@ set_source_files_properties(
     COMPILE_OPTIONS
     "$<$<C_COMPILER_ID:Clang,AppleClang>:-Wno-gnu-statement-expression>;$<$<C_COMPILER_ID:GNU>:-Wno-pedantic>"
 )
-set(_cxx_template_recast_targets)
-if(CXX_TEMPLATE_BUILD_SHARED)
-  list(APPEND _cxx_template_recast_targets libcxx-template)
+set(_getmedia_recast_targets)
+if(GETMEDIA_BUILD_SHARED)
+  list(APPEND _getmedia_recast_targets liblibgetmedia)
 endif()
-if(CXX_TEMPLATE_BUILD_STATIC)
-  list(APPEND _cxx_template_recast_targets libcxx-template-static)
+if(GETMEDIA_BUILD_STATIC)
+  list(APPEND _getmedia_recast_targets liblibgetmedia-static)
 endif()
-recast_targets(${_cxx_template_recast_targets})
-if(CXX_TEMPLATE_BUILD_STATIC)
-  set(default_library libcxx-template-static)
+recast_targets(${_getmedia_recast_targets})
+if(GETMEDIA_BUILD_STATIC)
+  set(default_library liblibgetmedia-static)
 else()
-  set(default_library libcxx-template)
+  set(default_library liblibgetmedia)
 endif()
-if(CXX_TEMPLATE_CLI_LINKAGE STREQUAL "auto")
+if(GETMEDIA_CLI_LINKAGE STREQUAL "auto")
   set(cli_library ${default_library})
-elseif(CXX_TEMPLATE_CLI_LINKAGE STREQUAL "static" AND CXX_TEMPLATE_BUILD_STATIC)
-  set(cli_library libcxx-template-static)
-elseif(CXX_TEMPLATE_CLI_LINKAGE STREQUAL "shared" AND CXX_TEMPLATE_BUILD_SHARED)
-  set(cli_library libcxx-template)
+elseif(GETMEDIA_CLI_LINKAGE STREQUAL "static" AND GETMEDIA_BUILD_STATIC)
+  set(cli_library liblibgetmedia-static)
+elseif(GETMEDIA_CLI_LINKAGE STREQUAL "shared" AND GETMEDIA_BUILD_SHARED)
+  set(cli_library liblibgetmedia)
 else()
   message(
     FATAL_ERROR
-      "CLI linkage '${CXX_TEMPLATE_CLI_LINKAGE}' is invalid or the requested library is disabled"
+      "CLI linkage '${GETMEDIA_CLI_LINKAGE}' is invalid or the requested library is disabled"
   )
 endif()
 
-if(CXX_TEMPLATE_BUILD_CLI)
-  add_executable(cxx-template src/cli/main.cpp)
-  cxx_template_configure_target(cxx-template)
+if(GETMEDIA_BUILD_CLI)
+  add_executable(libgetmedia src/cli/main.cpp)
+  getmedia_configure_target(libgetmedia)
   set_target_properties(
-    cxx-template
-    PROPERTIES OUTPUT_NAME "${CXX_TEMPLATE_CLI_NAME}")
-  target_link_libraries(cxx-template PRIVATE ${cli_library})
-  install(TARGETS cxx-template RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+    libgetmedia
+    PROPERTIES OUTPUT_NAME "${GETMEDIA_CLI_NAME}")
+  target_link_libraries(libgetmedia PRIVATE ${cli_library})
+  install(TARGETS libgetmedia RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()
 
-if(CXX_TEMPLATE_BUILD_TESTS)
+if(GETMEDIA_BUILD_TESTS)
   enable_testing()
   find_package(Python3 3.11 REQUIRED COMPONENTS Interpreter)
 endif()
-if(CXX_TEMPLATE_BUILD_TESTS OR CXX_TEMPLATE_BUILD_BENCHMARKS)
+if(GETMEDIA_BUILD_TESTS OR GETMEDIA_BUILD_BENCHMARKS)
   include(cmake/Testing.cmake)
 endif()
-if(CXX_TEMPLATE_BUILD_TESTS)
-  add_executable(cxx-template-test tests/unit/test.c)
-  cxx_template_configure_target(cxx-template-test)
-  target_link_libraries(cxx-template-test PRIVATE ${default_library})
-  add_test(NAME native COMMAND cxx-template-test)
+if(GETMEDIA_BUILD_TESTS)
+  add_executable(getmedia-hls-test tests/unit/hls_playlist.c
+                 src/media/hls/playlist.c)
+  getmedia_configure_target(getmedia-hls-test)
+  add_test(NAME hls-playlist COMMAND getmedia-hls-test)
+  if(GETMEDIA_EXPERIMENTAL_HTTP)
+    add_executable(getmedia-dash-test tests/unit/dash_manifest.c
+                   src/media/dash/manifest.c src/media/hls/playlist.c)
+    getmedia_configure_target(getmedia-dash-test)
+    target_link_libraries(
+      getmedia-dash-test
+      PRIVATE PkgConfig::GETMEDIA_CURL PkgConfig::GETMEDIA_XML)
+    add_test(NAME dash-manifest COMMAND getmedia-dash-test)
+    add_executable(getmedia-http-test tests/integration/http_transport.c
+                   src/network/http/curl_uv.c)
+    getmedia_configure_target(getmedia-http-test)
+    target_link_libraries(
+      getmedia-http-test
+      PRIVATE PkgConfig::GETMEDIA_CURL PkgConfig::GETMEDIA_UV)
+    if(UNIX)
+      target_compile_definitions(getmedia-http-test PRIVATE _GNU_SOURCE)
+    endif()
+    add_test(
+      NAME http-transport
+      COMMAND
+        "${Python3_EXECUTABLE}"
+        "${PROJECT_SOURCE_DIR}/tests/integration/http_transport.py"
+        "$<TARGET_FILE:getmedia-http-test>")
+    set_tests_properties(http-transport PROPERTIES TIMEOUT 30)
+    add_executable(getmedia-runtime-test tests/integration/managed_runtime.c
+                   src/runtime/runtime.c src/network/http/curl_uv.c)
+    getmedia_configure_target(getmedia-runtime-test)
+    target_link_libraries(
+      getmedia-runtime-test
+      PRIVATE PkgConfig::GETMEDIA_CURL PkgConfig::GETMEDIA_UV)
+    if(UNIX)
+      target_compile_definitions(getmedia-runtime-test PRIVATE _GNU_SOURCE)
+    endif()
+    add_test(
+      NAME managed-runtime
+      COMMAND
+        "${Python3_EXECUTABLE}"
+        "${PROJECT_SOURCE_DIR}/tests/integration/http_transport.py"
+        "$<TARGET_FILE:getmedia-runtime-test>")
+    set_tests_properties(managed-runtime PROPERTIES TIMEOUT 30)
+    add_executable(
+      getmedia-hls-download-test
+      tests/integration/hls_download.c
+      src/media/hls/playlist.c
+      src/media/hls/download.c
+      src/media/dash/manifest.c
+      src/runtime/runtime.c
+      src/network/http/curl_uv.c)
+    getmedia_configure_target(getmedia-hls-download-test)
+    target_link_libraries(
+      getmedia-hls-download-test
+      PRIVATE
+        PkgConfig::GETMEDIA_CURL PkgConfig::GETMEDIA_UV PkgConfig::GETMEDIA_XML)
+    if(UNIX)
+      target_compile_definitions(getmedia-hls-download-test PRIVATE _GNU_SOURCE)
+    endif()
+    add_test(
+      NAME hls-download
+      COMMAND
+        "${Python3_EXECUTABLE}"
+        "${PROJECT_SOURCE_DIR}/tests/integration/http_transport.py"
+        "$<TARGET_FILE:getmedia-hls-download-test>")
+    set_tests_properties(hls-download PROPERTIES TIMEOUT 30)
+    add_executable(
+      getmedia-public-stream-test tests/integration/public_stream.c)
+    getmedia_configure_target(getmedia-public-stream-test)
+    target_link_libraries(
+      getmedia-public-stream-test
+      PRIVATE ${default_library})
+    add_test(
+      NAME public-stream
+      COMMAND
+        "${Python3_EXECUTABLE}"
+        "${PROJECT_SOURCE_DIR}/tests/integration/http_transport.py"
+        "$<TARGET_FILE:getmedia-public-stream-test>")
+    set_tests_properties(public-stream PROPERTIES TIMEOUT 30)
+    add_executable(getmedia-download-test tests/integration/download.c)
+    getmedia_configure_target(getmedia-download-test)
+    target_link_libraries(getmedia-download-test PRIVATE ${default_library})
+    add_test(
+      NAME download-file
+      COMMAND
+        "${Python3_EXECUTABLE}"
+        "${PROJECT_SOURCE_DIR}/tests/integration/download.py"
+        "$<TARGET_FILE:getmedia-download-test>")
+    set_tests_properties(download-file PROPERTIES TIMEOUT 30)
+    if(GETMEDIA_ENABLE_FFMPEG)
+      find_program(GETMEDIA_FFMPEG_EXECUTABLE NAMES ffmpeg)
+      find_program(GETMEDIA_FFPROBE_EXECUTABLE NAMES ffprobe)
+      if(GETMEDIA_FFMPEG_EXECUTABLE AND GETMEDIA_FFPROBE_EXECUTABLE)
+        add_executable(getmedia-remux-test tests/integration/remux.c)
+        getmedia_configure_target(getmedia-remux-test)
+        target_link_libraries(getmedia-remux-test PRIVATE ${default_library})
+        add_test(
+          NAME remux-file
+          COMMAND
+            "${Python3_EXECUTABLE}"
+            "${PROJECT_SOURCE_DIR}/tests/integration/remux.py"
+            "$<TARGET_FILE:getmedia-remux-test>" "${GETMEDIA_FFMPEG_EXECUTABLE}"
+            "${GETMEDIA_FFPROBE_EXECUTABLE}")
+        set_tests_properties(remux-file PROPERTIES TIMEOUT 60)
+      else()
+        message(
+          WARNING "ffmpeg/ffprobe not found; remux fixture test is unavailable")
+      endif()
+    endif()
+  endif()
+  add_executable(libgetmedia-test tests/unit/test.c)
+  getmedia_configure_target(libgetmedia-test)
+  target_link_libraries(libgetmedia-test PRIVATE ${default_library})
+  add_test(NAME native COMMAND libgetmedia-test)
   add_test(
     NAME release-safety
     COMMAND
@@ -204,78 +447,98 @@ if(CXX_TEMPLATE_BUILD_TESTS)
       -p
       test_release_safety.py
       -v)
-  if(CXX_TEMPLATE_BUILD_CLI)
+  if(GETMEDIA_BUILD_CLI)
     add_test(
       NAME cli-integration
       COMMAND
         "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tests/integration/cli.py"
-        "$<TARGET_FILE:cxx-template>")
+        "$<TARGET_FILE:libgetmedia>")
     set_tests_properties(cli-integration PROPERTIES TIMEOUT 30)
-    add_test(NAME cli-nth COMMAND cxx-template --nth 10)
+    add_test(NAME cli-nth COMMAND libgetmedia --nth 10)
     set_tests_properties(cli-nth PROPERTIES PASS_REGULAR_EXPRESSION "29")
-    add_test(NAME cli-invalid COMMAND cxx-template --nth 0)
+    add_test(NAME cli-invalid COMMAND libgetmedia --nth 0)
     set_tests_properties(cli-invalid PROPERTIES WILL_FAIL TRUE)
   endif()
 endif()
 
-if(CXX_TEMPLATE_BUILD_EXAMPLES)
-  add_executable(cxx-template-example examples/first.c)
-  cxx_template_configure_target(cxx-template-example)
-  target_link_libraries(cxx-template-example PRIVATE ${default_library})
+if(GETMEDIA_BUILD_EXAMPLES)
+  add_executable(libgetmedia-example examples/first.c)
+  getmedia_configure_target(libgetmedia-example)
+  target_link_libraries(libgetmedia-example PRIVATE ${default_library})
 endif()
 
 include(cmake/Bindings.cmake)
 
-if(CXX_TEMPLATE_BUILD_DOCS)
+if(GETMEDIA_BUILD_DOCS)
   include(docs/targets.cmake)
 endif()
 
-install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+install(
+  DIRECTORY include/
+  DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+  PATTERN "getmedia" EXCLUDE)
+if(GETMEDIA_EXPERIMENTAL_HTTP)
+  install(
+    DIRECTORY include/getmedia
+    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+    PATTERN "remux.h" EXCLUDE)
+  if(GETMEDIA_ENABLE_FFMPEG)
+    install(
+      FILES include/getmedia/remux.h
+      DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/getmedia)
+  endif()
+  set(GETMEDIA_PC_PRIVATE_REQUIRES
+      "Requires.private: libcurl >= 7.85.0, libuv, libxml-2.0")
+  if(GETMEDIA_ENABLE_FFMPEG)
+    string(APPEND GETMEDIA_PC_PRIVATE_REQUIRES
+           ", libavformat, libavcodec, libavutil, libswresample")
+  endif()
+endif()
 install(
   FILES LICENSE NOTICE
-  DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/cxx-template")
+  DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/libgetmedia")
 install(
-  FILES "${PROJECT_BINARY_DIR}/generated/cxx-template/export.h"
-  DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/cxx-template")
+  FILES "${PROJECT_BINARY_DIR}/generated/libgetmedia/export.h"
+  DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/libgetmedia")
 install(
-  EXPORT cxx-templateTargets
-  NAMESPACE cxx-template::
-  DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/cxx-template")
+  EXPORT libgetmediaTargets
+  NAMESPACE libgetmedia::
+  DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/libgetmedia")
 configure_package_config_file(
-  cmake/cxx-templateConfig.cmake.in
-  "${PROJECT_BINARY_DIR}/cxx-templateConfig.cmake"
-  INSTALL_DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/cxx-template")
+  cmake/libgetmediaConfig.cmake.in
+  "${PROJECT_BINARY_DIR}/libgetmediaConfig.cmake"
+  INSTALL_DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/libgetmedia")
 write_basic_package_version_file(
-  "${PROJECT_BINARY_DIR}/cxx-templateConfigVersion.cmake"
+  "${PROJECT_BINARY_DIR}/libgetmediaConfigVersion.cmake"
   VERSION ${PROJECT_VERSION}
   COMPATIBILITY SameMajorVersion)
 install(
-  FILES "${PROJECT_BINARY_DIR}/cxx-templateConfig.cmake"
-  "${PROJECT_BINARY_DIR}/cxx-templateConfigVersion.cmake"
-  DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/cxx-template")
-set(CXX_TEMPLATE_PC_LIBRARY "${CXX_TEMPLATE_LIBRARY_NAME}")
-set(CXX_TEMPLATE_PC_CFLAGS "")
-if(NOT CXX_TEMPLATE_BUILD_SHARED)
-  set(CXX_TEMPLATE_PC_CFLAGS "-DCXX_TEMPLATE_STATIC_DEFINE")
+  FILES "${PROJECT_BINARY_DIR}/libgetmediaConfig.cmake"
+  "${PROJECT_BINARY_DIR}/libgetmediaConfigVersion.cmake"
+  DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/libgetmedia")
+set(GETMEDIA_PC_LIBRARY "${GETMEDIA_LIBRARY_NAME}")
+set(GETMEDIA_PC_CFLAGS "")
+if(NOT GETMEDIA_BUILD_SHARED)
+  set(GETMEDIA_PC_CFLAGS "-DGETMEDIA_STATIC_DEFINE")
   if(WIN32)
-    string(APPEND CXX_TEMPLATE_PC_LIBRARY "-static")
+    string(APPEND GETMEDIA_PC_LIBRARY "-static")
   endif()
 endif()
 configure_file(
-  cmake/cxx-template.pc.in "${PROJECT_BINARY_DIR}/cxx-template.pc"
+  cmake/libgetmedia.pc.in "${PROJECT_BINARY_DIR}/libgetmedia.pc"
   @ONLY)
 install(
-  FILES "${PROJECT_BINARY_DIR}/cxx-template.pc"
+  FILES "${PROJECT_BINARY_DIR}/libgetmedia.pc"
   DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig")
-if(CXX_TEMPLATE_BUILD_STATIC AND CXX_TEMPLATE_BUILD_SHARED)
-  set(CXX_TEMPLATE_PC_CFLAGS "-DCXX_TEMPLATE_STATIC_DEFINE")
+if(GETMEDIA_BUILD_STATIC AND GETMEDIA_BUILD_SHARED)
+  set(GETMEDIA_PC_CFLAGS "-DGETMEDIA_STATIC_DEFINE")
   if(WIN32)
-    string(APPEND CXX_TEMPLATE_PC_LIBRARY "-static")
+    string(APPEND GETMEDIA_PC_LIBRARY "-static")
   endif()
   configure_file(
-    cmake/cxx-template.pc.in "${PROJECT_BINARY_DIR}/cxx-template-static.pc"
+    cmake/libgetmedia.pc.in "${PROJECT_BINARY_DIR}/libgetmedia-static.pc"
     @ONLY)
   install(
-    FILES "${PROJECT_BINARY_DIR}/cxx-template-static.pc"
+    FILES "${PROJECT_BINARY_DIR}/libgetmedia-static.pc"
     DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig")
 endif()

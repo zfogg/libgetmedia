@@ -1,6 +1,6 @@
 from itertools import islice
 
-from cxx_template import Primes, nth
+from getmedia import Primes, nth
 
 
 def test_prime_sieve():

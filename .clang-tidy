@@ -1,4 +1,4 @@
 Checks: '-*,clang-analyzer-*,bugprone-*,performance-*,portability-*'
 WarningsAsErrors: ''
-HeaderFilterRegex: '(^|[/\\])include[/\\]cxx-template[/\\]'
+HeaderFilterRegex: '(^|[/\\])include[/\\]libgetmedia[/\\]'
 FormatStyle: file
