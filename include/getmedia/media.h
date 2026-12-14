@@ -13,6 +13,12 @@ typedef enum getmedia_format_transport {
   GETMEDIA_FORMAT_HLS = 1,
   GETMEDIA_FORMAT_DASH = 2
 } getmedia_format_transport;
+typedef enum getmedia_format_kind {
+  GETMEDIA_FORMAT_KIND_UNKNOWN = 0,
+  GETMEDIA_FORMAT_KIND_MUXED = 1,
+  GETMEDIA_FORMAT_KIND_VIDEO = 2,
+  GETMEDIA_FORMAT_KIND_AUDIO = 3
+} getmedia_format_kind;
 
 /* Extract a direct media URL or a bounded HTML page synchronously. Direct URL
  * recognition is extension-based; HTML discovery supports Open Graph video or
@@ -40,6 +46,22 @@ getmedia_media_format_url(const getmedia_media *media, size_t index);
  */
 GETMEDIA_EXPORT int getmedia_media_format_transport(const getmedia_media *media,
                                                     size_t index);
+/* Format metadata is borrowed from the immutable snapshot. Missing strings are
+ * NULL; unknown numeric values are zero and unknown kinds return UNKNOWN. */
+GETMEDIA_EXPORT const char *
+getmedia_media_format_id(const getmedia_media *media, size_t index);
+GETMEDIA_EXPORT const char *
+getmedia_media_format_mime_type(const getmedia_media *media, size_t index);
+GETMEDIA_EXPORT const char *
+getmedia_media_format_codecs(const getmedia_media *media, size_t index);
+GETMEDIA_EXPORT int getmedia_media_format_kind(const getmedia_media *media,
+                                               size_t index);
+GETMEDIA_EXPORT uint32_t
+getmedia_media_format_width(const getmedia_media *media, size_t index);
+GETMEDIA_EXPORT uint32_t
+getmedia_media_format_height(const getmedia_media *media, size_t index);
+GETMEDIA_EXPORT uint64_t
+getmedia_media_format_bitrate(const getmedia_media *media, size_t index);
 GETMEDIA_EXPORT void getmedia_media_release(getmedia_media *media);
 
 #ifdef __cplusplus

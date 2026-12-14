@@ -6,8 +6,10 @@
 #include <string.h>
 
 typedef struct format {
-  char *url;
-  int transport;
+  char *url, *id, *mime_type, *codecs;
+  int transport, kind;
+  uint32_t width, height;
+  uint64_t bitrate;
 } format;
 struct getmedia_media {
   char *source, *title, *description;
@@ -81,8 +83,12 @@ void getmedia_media_release(getmedia_media *media) {
   free(media->source);
   free(media->title);
   free(media->description);
-  for (size_t i = 0; i < media->count; ++i)
+  for (size_t i = 0; i < media->count; ++i) {
     free(media->formats[i].url);
+    free(media->formats[i].id);
+    free(media->formats[i].mime_type);
+    free(media->formats[i].codecs);
+  }
   free(media->formats);
   free(media);
 }
@@ -104,9 +110,31 @@ const char *getmedia_media_format_url(const getmedia_media *m, size_t i) {
 int getmedia_media_format_transport(const getmedia_media *m, size_t i) {
   return m && i < m->count ? m->formats[i].transport : -1;
 }
+const char *getmedia_media_format_id(const getmedia_media *m, size_t i) {
+  return m && i < m->count ? m->formats[i].id : NULL;
+}
+const char *getmedia_media_format_mime_type(const getmedia_media *m, size_t i) {
+  return m && i < m->count ? m->formats[i].mime_type : NULL;
+}
+const char *getmedia_media_format_codecs(const getmedia_media *m, size_t i) {
+  return m && i < m->count ? m->formats[i].codecs : NULL;
+}
+int getmedia_media_format_kind(const getmedia_media *m, size_t i) {
+  return m && i < m->count ? m->formats[i].kind : GETMEDIA_FORMAT_KIND_UNKNOWN;
+}
+uint32_t getmedia_media_format_width(const getmedia_media *m, size_t i) {
+  return m && i < m->count ? m->formats[i].width : 0;
+}
+uint32_t getmedia_media_format_height(const getmedia_media *m, size_t i) {
+  return m && i < m->count ? m->formats[i].height : 0;
+}
+uint64_t getmedia_media_format_bitrate(const getmedia_media *m, size_t i) {
+  return m && i < m->count ? m->formats[i].bitrate : 0;
+}
 
 static getmedia_stream_status
-add_format_kind(getmedia_media *media, const char *candidate, int forced_kind) {
+add_format_kind(getmedia_media *media, const char *candidate, int forced_kind,
+                const gm_extractor_format *details) {
   int kind;
   char *url = resolve_url(media->source, candidate, &kind);
   if (!url)
@@ -120,22 +148,54 @@ add_format_kind(getmedia_media *media, const char *candidate, int forced_kind) {
     free(url);
     return GETMEDIA_STREAM_LIMIT_EXCEEDED;
   }
+  format item = {0};
+  item.url = url;
+  item.transport = forced_kind >= 0
+                       ? forced_kind
+                       : (kind < 0 ? GETMEDIA_FORMAT_DIRECT : kind);
+  if (details) {
+    if ((details->id && strlen(details->id) > 128) ||
+        (details->mime_type && strlen(details->mime_type) > 256) ||
+        (details->codecs && strlen(details->codecs) > 1024) ||
+        details->kind < GETMEDIA_FORMAT_KIND_UNKNOWN ||
+        details->kind > GETMEDIA_FORMAT_KIND_AUDIO) {
+      free(url);
+      return GETMEDIA_STREAM_INVALID_ARGUMENT;
+    }
+    item.id = details->id ? copy_string(details->id) : NULL;
+    item.mime_type =
+        details->mime_type ? copy_string(details->mime_type) : NULL;
+    item.codecs = details->codecs ? copy_string(details->codecs) : NULL;
+    if ((details->id && !item.id) || (details->mime_type && !item.mime_type) ||
+        (details->codecs && !item.codecs)) {
+      free(item.url);
+      free(item.id);
+      free(item.mime_type);
+      free(item.codecs);
+      return GETMEDIA_STREAM_INTERNAL_ERROR;
+    }
+    item.kind = details->kind;
+    item.width = details->width;
+    item.height = details->height;
+    item.bitrate = details->bitrate;
+  }
   void *next =
       realloc(media->formats, (media->count + 1) * sizeof(*media->formats));
   if (!next) {
-    free(url);
+    free(item.url);
+    free(item.id);
+    free(item.mime_type);
+    free(item.codecs);
     return GETMEDIA_STREAM_INTERNAL_ERROR;
   }
   media->formats = next;
-  media->formats[media->count++] = (format){
-      url, forced_kind >= 0 ? forced_kind
-                            : (kind < 0 ? GETMEDIA_FORMAT_DIRECT : kind)};
+  media->formats[media->count++] = item;
   return GETMEDIA_STREAM_OK;
 }
 
 static getmedia_stream_status add_format(getmedia_media *media,
                                          const char *candidate) {
-  return add_format_kind(media, candidate, -1);
+  return add_format_kind(media, candidate, -1, NULL);
 }
 
 typedef struct extraction_call {
@@ -188,7 +248,17 @@ static getmedia_stream_status extractor_format(void *user, const char *value,
       (transport != -1 && transport != GETMEDIA_FORMAT_DIRECT &&
        transport != GETMEDIA_FORMAT_HLS && transport != GETMEDIA_FORMAT_DASH))
     return GETMEDIA_STREAM_INVALID_ARGUMENT;
-  return add_format_kind(call->media, value, transport);
+  return add_format_kind(call->media, value, transport, NULL);
+}
+static getmedia_stream_status
+extractor_format_detail(void *user, const char *value, int transport,
+                        const gm_extractor_format *details) {
+  extraction_call *call = user;
+  if (!value || !details ||
+      (transport != GETMEDIA_FORMAT_DIRECT &&
+       transport != GETMEDIA_FORMAT_HLS && transport != GETMEDIA_FORMAT_DASH))
+    return GETMEDIA_STREAM_INVALID_ARGUMENT;
+  return add_format_kind(call->media, value, transport, details);
 }
 static const gm_extractor *const extractors[] = {
     &gm_youtube_extractor, &gm_peertube_extractor, &gm_generic_extractor};
@@ -223,7 +293,8 @@ getmedia_stream_status getmedia_extract_url(getmedia_context *context,
                               extractor_fetch_limited,
                               extractor_youtube_post,
                               extractor_text,
-                              extractor_format};
+                              extractor_format,
+                              extractor_format_detail};
     status = GETMEDIA_STREAM_OK;
     for (size_t i = 0; i < sizeof(extractors) / sizeof(extractors[0]); ++i) {
       int matched = extractors[i]->match(media->source);

@@ -282,6 +282,13 @@ if(GETMEDIA_BUILD_SHARED)
     getmedia_media_format_count
     getmedia_media_format_url
     getmedia_media_format_transport
+    getmedia_media_format_id
+    getmedia_media_format_mime_type
+    getmedia_media_format_codecs
+    getmedia_media_format_kind
+    getmedia_media_format_width
+    getmedia_media_format_height
+    getmedia_media_format_bitrate
     getmedia_media_release
     getmedia_download_options_init
     getmedia_download_metadata_init
@@ -351,7 +358,7 @@ else()
 endif()
 
 if(GETMEDIA_BUILD_CLI)
-  add_executable(libgetmedia src/cli/main.cpp)
+  add_executable(libgetmedia src/cli/main.cpp src/cli/format_selection.cpp)
   getmedia_configure_target(libgetmedia)
   set_target_properties(
     libgetmedia
@@ -359,6 +366,9 @@ if(GETMEDIA_BUILD_CLI)
   target_link_libraries(
     libgetmedia
     PRIVATE ${cli_library} PkgConfig::GETMEDIA_UV)
+  if(GETMEDIA_ENABLE_FFMPEG)
+    target_compile_definitions(libgetmedia PRIVATE GETMEDIA_CLI_FFMPEG=1)
+  endif()
   install(TARGETS libgetmedia RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()
 
@@ -378,6 +388,8 @@ if(GETMEDIA_BUILD_TESTS)
     tests/unit/youtube.c
     tests/unit/youtube_js.c
     tests/unit/youtube_subject.c
+    tests/unit/format_selection.cpp
+    src/cli/format_selection.cpp
     src/media/hls/playlist.c
     src/media/dash/manifest.c
     $<TARGET_OBJECTS:getmedia-yyjson>)

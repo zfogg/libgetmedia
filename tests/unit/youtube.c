@@ -10,18 +10,20 @@ static const char *fixture;
 static int emitted;
 static int posted;
 static int use_cipher;
+static int use_adaptive;
+static int solver_calls;
+static int detailed;
 static const char *expected_url = "https://media.example/video.mp4";
 static int malicious_player;
 int gm_youtube_js_solve(const char *player, size_t player_size,
                         const char *requests, char **result) {
   (void)player;
   (void)player_size;
+  ++solver_calls;
   if (!strstr(requests, "challenge") && !strstr(requests, "secret"))
     return -1;
-  const char *value =
-      strstr(requests, "secret")
-          ? "{\"responses\":[{\"data\":{\"secret\":\"signed\"}}]}"
-          : "{\"responses\":[{\"data\":{\"challenge\":\"solved\"}}]}";
+  const char *value = "{\"responses\":[{\"data\":{\"challenge\":\"solved\"}},{"
+                      "\"data\":{\"secret\":\"signed\"}}]}";
   *result = malloc(strlen(value) + 1);
   if (!*result)
     return -1;
@@ -64,6 +66,27 @@ static getmedia_stream_status format(void *user, const char *url,
   ++emitted;
   return GETMEDIA_STREAM_OK;
 }
+static getmedia_stream_status
+format_detail(void *user, const char *url, int transport,
+              const gm_extractor_format *details) {
+  (void)user;
+  if (transport != GETMEDIA_FORMAT_DIRECT || !strstr(url, "n=solved") ||
+      !details->id || !details->mime_type)
+    return GETMEDIA_STREAM_INTERNAL_ERROR;
+  if (!strcmp(details->id, "18") && details->kind != GETMEDIA_FORMAT_KIND_MUXED)
+    return GETMEDIA_STREAM_INTERNAL_ERROR;
+  if (!strcmp(details->id, "137") &&
+      (details->kind != GETMEDIA_FORMAT_KIND_VIDEO || details->height != 1080 ||
+       strcmp(details->codecs, "avc1.640028")))
+    return GETMEDIA_STREAM_INTERNAL_ERROR;
+  if (!strcmp(details->id, "140") &&
+      details->kind != GETMEDIA_FORMAT_KIND_AUDIO)
+    return GETMEDIA_STREAM_INTERNAL_ERROR;
+  if (detailed == 3 && strcmp(details->id, "140-drc"))
+    return GETMEDIA_STREAM_INTERNAL_ERROR;
+  ++detailed;
+  return GETMEDIA_STREAM_OK;
+}
 static getmedia_stream_status post(void *user, const char *url,
                                    const char *body, const char *visitor,
                                    size_t limit, unsigned char **data,
@@ -75,7 +98,19 @@ static getmedia_stream_status post(void *user, const char *url,
       limit != 4 * 1024 * 1024)
     return GETMEDIA_STREAM_INTERNAL_ERROR;
   const char *response =
-      use_cipher
+      use_adaptive
+          ? "{\"playabilityStatus\":{\"status\":\"OK\"},\"videoDetails\":{"
+            "\"videoId\":\"abcDEF123_-\"},\"streamingData\":{\"formats\":[{"
+            "\"itag\":18,\"url\":\"https://media.example/"
+            "a?n=challenge\",\"mimeType\":\"video/"
+            "mp4\"}],\"adaptiveFormats\":[{\"itag\":137,\"url\":\"https://"
+            "media.example/v?n=challenge\",\"mimeType\":\"video/mp4; "
+            "codecs=\\\"avc1.640028\\\"\",\"width\":1920,\"height\":1080,"
+            "\"bitrate\":2000000},{\"itag\":140,\"url\":\"https://"
+            "media.example/b?n=challenge\",\"mimeType\":\"audio/mp4\"},{"
+            "\"itag\":140,\"isDrc\":true,\"url\":\"https://media.example/"
+            "c?n=challenge\",\"mimeType\":\"audio/mp4\"}]}}"
+      : use_cipher
           ? "{\"playabilityStatus\":{\"status\":\"OK\"},\"videoDetails\":{"
             "\"videoId\":\"abcDEF123_-\"},\"streamingData\":{\"formats\":[{"
             "\"signatureCipher\":\"url=https%3A%2F%2Fmedia.example%2Fvideo.mp4&"
@@ -152,6 +187,19 @@ int gm_test_youtube_extractor(void) {
           GETMEDIA_STREAM_OK ||
       emitted != 4)
     return 8;
+  fixture =
+      "{\"VISITOR_DATA\":\"visitor-123\",\"jsUrl\":\"/s/player/test/base.js\"} "
+      "ytInitialPlayerResponse = "
+      "{\"playabilityStatus\":{\"status\":\"OK\"},\"videoDetails\":{"
+      "\"videoId\":\"abcDEF123_-\",\"title\":\"Sample\"}};";
+  use_cipher = 0;
+  use_adaptive = 1;
+  solver_calls = 0;
+  host.format_detail = format_detail;
+  if (e->extract(&host, "https://youtu.be/abcDEF123_-", &handled) !=
+          GETMEDIA_STREAM_OK ||
+      detailed != 4 || solver_calls != 1)
+    return 9;
   fixture = "ytInitialPlayerResponse = "
             "{\"playabilityStatus\":{\"status\":\"LOGIN_REQUIRED\"}};";
   if (e->extract(&host, "https://youtu.be/abcDEF123_-", &handled) !=
