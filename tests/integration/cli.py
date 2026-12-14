@@ -30,6 +30,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             ).encode()
         elif self.path == "/page":
             body = b'<html><head><title>Test clip</title><meta property="og:video" content="/video.mp4"></head></html>'
+        elif self.path == "/extensionless-page":
+            body = b'<html><head><meta property="og:video" content="/extensionless"></head></html>'
+        elif self.path == "/extensionless":
+            body = b"\x00\x00\x00\x18ftypisom" + bytes(80)
         elif self.path in ("/mp4.m3u8", "/ts.m3u8", "/unknown.m3u8"):
             segment = self.path.removesuffix(".m3u8")[1:]
             body = f"#EXTM3U\n#EXT-X-TARGETDURATION:1\n#EXTINF:1,\n/{segment}.segment\n#EXT-X-ENDLIST\n".encode()
@@ -114,6 +118,17 @@ with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
                 == 0
             )
             assert explicit.exists()
+            direct_template = Path(tmp) / "direct.%(ext)s"
+            assert (
+                run(
+                    "--allow-private-network",
+                    "-o",
+                    direct_template,
+                    base + "/extensionless-page",
+                ).returncode
+                == 0
+            )
+            assert (Path(tmp) / "direct.mp4").exists()
             path = Path(tmp) / "clip.mp4"
             result = run("--allow-private-network", "-o", path, page)
             assert result.returncode == 0, result.stderr

@@ -62,6 +62,7 @@ set(_docs_command
     "${_docs_root}/scripts/docs.py")
 set(_docs_native_args
     -DCMAKE_BUILD_TYPE=Debug
+    "-DDEPENDENCY_CACHE_ROOT=${DEPENDENCY_CACHE_ROOT}"
     -DCMAKE_C_COMPILER=clang
     -DCMAKE_CXX_COMPILER=clang++
     -DGETMEDIA_BUILD_SHARED=OFF

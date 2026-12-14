@@ -31,7 +31,12 @@ if(WIN32
   set(binding_pc_cflags "")
 endif()
 set(binding_pc_requires "")
-set(binding_pc_requires "Requires: libcurl >= 7.85.0, libuv, libxml-2.0")
+set(binding_pc_system_libs "")
+if(GETMEDIA_ENABLE_YOUTUBE_JS AND UNIX AND go_linkage STREQUAL "static")
+  set(binding_pc_system_libs "-lm")
+endif()
+set(binding_pc_requires
+    "Requires: libcurl >= 7.85.0, libuv >= 1.34.0, libxml-2.0")
 if(GETMEDIA_ENABLE_FFMPEG)
   string(APPEND binding_pc_requires
          ", libavformat, libavcodec, libavutil, libswresample")
@@ -47,7 +52,7 @@ Name: libgetmedia
 Description: libgetmedia build-tree package
 Version: ${PROJECT_VERSION}
 ${binding_pc_requires}
-Libs: -L\${libdir} -l${binding_pc_library}
+Libs: -L\${libdir} -l${binding_pc_library} ${binding_pc_system_libs}
 Cflags: -I\${includedir} -I\${generated} ${binding_pc_cflags}
 ")
 

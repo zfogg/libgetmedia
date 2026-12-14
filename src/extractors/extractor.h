@@ -7,11 +7,19 @@
 /* All callbacks run synchronously. The host owns user; returned fetch buffers
  * belong to the caller and must be freed. Text and format strings are borrowed
  * only for the callback. Fetch applies the context's network policy, timeout,
- * cancellation and one-MiB response limit. */
+ * cancellation and response limits (one MiB by default, up to eight MiB
+ * through fetch_limited). */
 typedef struct gm_extractor_host {
   void *user;
   getmedia_stream_status (*fetch)(void *user, const char *url,
                                   unsigned char **data, size_t *length);
+  getmedia_stream_status (*fetch_limited)(void *user, const char *url,
+                                          size_t limit, unsigned char **data,
+                                          size_t *length);
+  getmedia_stream_status (*youtube_post)(void *user, const char *url,
+                                         const char *body, const char *visitor,
+                                         size_t limit, unsigned char **data,
+                                         size_t *length);
   getmedia_stream_status (*text)(void *user, const char *value,
                                  int description);
   getmedia_stream_status (*format)(void *user, const char *url, int transport);
@@ -29,5 +37,6 @@ typedef struct gm_extractor {
 } gm_extractor;
 
 extern const gm_extractor gm_peertube_extractor;
+extern const gm_extractor gm_youtube_extractor;
 extern const gm_extractor gm_generic_extractor;
 #endif

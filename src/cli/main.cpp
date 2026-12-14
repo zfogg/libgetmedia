@@ -93,8 +93,7 @@ static std::string extension(const char *url, int transport) {
   return "bin";
 }
 
-/* A segmented stream's manifest does not determine its container. Inspect the
- * downloaded bytes rather than labeling every HLS stream as MPEG-TS. */
+/* Segmented manifests and extensionless URLs do not identify the container. */
 static std::string downloaded_extension(const std::string &path) {
   uv_fs_t request;
   int fd = uv_fs_open(nullptr, &request, path.c_str(), O_RDONLY, 0, nullptr);
@@ -251,14 +250,15 @@ int main(int argc, char **argv) {
     std::string path = output;
     replace_all(path, "%(title)s",
                 safe_title(getmedia_media_title(media.get())));
-    bool detect_container =
-        path.find("%(ext)s") != std::string::npos &&
-        (transport == GETMEDIA_FORMAT_HLS || transport == GETMEDIA_FORMAT_DASH);
+    bool detect_container = path.find("%(ext)s") != std::string::npos &&
+                            (transport == GETMEDIA_FORMAT_HLS ||
+                             transport == GETMEDIA_FORMAT_DASH ||
+                             extension(media_url, transport) == "bin");
     auto last_separator = path.find_last_of("/\\");
     if (detect_container && last_separator != std::string::npos &&
         path.substr(0, last_separator).find("%(ext)s") != std::string::npos) {
-      std::fputs("ERROR: %(ext)s cannot appear in an output directory for a "
-                 "segmented stream\n",
+      std::fputs("ERROR: %(ext)s cannot appear in an output directory when "
+                 "container detection is needed\n",
                  stderr);
       result = 1;
       continue;

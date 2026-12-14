@@ -1,0 +1,440 @@
+#include "extractor.h"
+#ifdef GETMEDIA_ENABLE_YOUTUBE_JS
+#include "youtube_js.h"
+#endif
+#include <curl/curl.h>
+#include <getmedia/media.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <yyjson.h>
+
+/* Reference: yt-dlp's YouTube extractor at
+ * 95d5e79d220e0dfcdedca60c2750b25dc63e7233. This first stage accepts only
+ * canonical public video IDs and player data. */
+static int video_id(const char *source, char id[12]) {
+  CURLU *u = curl_url();
+  if (!u)
+    return -1;
+  char *host = NULL, *path = NULL, *query = NULL;
+  int matched = 0;
+  if (curl_url_set(u, CURLUPART_URL, source, 0) ||
+      curl_url_get(u, CURLUPART_HOST, &host, 0) ||
+      curl_url_get(u, CURLUPART_PATH, &path, 0))
+    goto done;
+  const char *value = NULL;
+  if (!strcmp(host, "youtu.be"))
+    value = path[0] == '/' ? path + 1 : NULL;
+  else if (!strcmp(host, "youtube.com") || !strcmp(host, "www.youtube.com") ||
+           !strcmp(host, "m.youtube.com")) {
+    if (!strncmp(path, "/shorts/", 8))
+      value = path + 8;
+    else if (!strncmp(path, "/embed/", 7))
+      value = path + 7;
+    else if (!strcmp(path, "/watch") &&
+             !curl_url_get(u, CURLUPART_QUERY, &query, 0)) {
+      const char *p = query;
+      while (*p) {
+        if (p[0] == 'v' && p[1] == '=') {
+          value = p + 2;
+          break;
+        }
+        p = strchr(p, '&');
+        if (!p)
+          break;
+        ++p;
+      }
+    }
+  }
+  if (!value)
+    goto done;
+  size_t len = strcspn(value, "&#/");
+  if (len != 11 ||
+      strspn(
+          value,
+          "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-") <
+          11)
+    goto done;
+  memcpy(id, value, 11);
+  id[11] = '\0';
+  matched = 1;
+done:
+  curl_free(query);
+  curl_free(path);
+  curl_free(host);
+  curl_url_cleanup(u);
+  return matched;
+}
+
+static int youtube_match(const char *source) {
+  char id[12];
+  return video_id(source, id);
+}
+
+static const char *safe_string(yyjson_val *value) {
+  const char *s = yyjson_get_str(value);
+  return s && strlen(s) == yyjson_get_len(value) ? s : NULL;
+}
+
+static yyjson_doc *player_response(const unsigned char *data, size_t size) {
+  static const char marker[] = "ytInitialPlayerResponse";
+  size_t n = sizeof(marker) - 1;
+  for (size_t i = 0; i + n < size; ++i) {
+    if (memcmp(data + i, marker, n))
+      continue;
+    size_t p = i + n;
+    while (p < size && (data[p] == ' ' || data[p] == '\t' || data[p] == '\r' ||
+                        data[p] == '\n'))
+      ++p;
+    if (p >= size || data[p++] != '=')
+      continue;
+    while (p < size && (data[p] == ' ' || data[p] == '\t' || data[p] == '\r' ||
+                        data[p] == '\n'))
+      ++p;
+    if (p >= size || data[p] != '{')
+      continue;
+    yyjson_doc *doc = yyjson_read((const char *)data + p, size - p,
+                                  YYJSON_READ_STOP_WHEN_DONE);
+    if (doc)
+      return doc;
+  }
+  return NULL;
+}
+
+static const unsigned char *find_bytes(const unsigned char *data, size_t size,
+                                       const char *needle) {
+  size_t n = strlen(needle);
+  for (size_t i = 0; i + n <= size; ++i)
+    if (!memcmp(data + i, needle, n))
+      return data + i;
+  return NULL;
+}
+
+/* Read one JSON string from a page configuration field without evaluating JS.
+ */
+static char *page_string(const unsigned char *data, size_t size,
+                         const char *key) {
+  const unsigned char *found = find_bytes(data, size, key);
+  if (!found)
+    return NULL;
+  size_t pos = (size_t)(found - data) + strlen(key);
+  while (pos < size && (data[pos] == ' ' || data[pos] == '\t' ||
+                        data[pos] == '\r' || data[pos] == '\n'))
+    ++pos;
+  if (pos >= size || data[pos++] != ':')
+    return NULL;
+  while (pos < size && (data[pos] == ' ' || data[pos] == '\t' ||
+                        data[pos] == '\r' || data[pos] == '\n'))
+    ++pos;
+  yyjson_doc *doc = yyjson_read((const char *)data + pos, size - pos,
+                                YYJSON_READ_STOP_WHEN_DONE);
+  if (!doc)
+    return NULL;
+  const char *value = safe_string(yyjson_doc_get_root(doc));
+  char *copy = NULL;
+  if (value && strlen(value) <= 1024) {
+    copy = malloc(strlen(value) + 1);
+    if (copy)
+      memcpy(copy, value, strlen(value) + 1);
+  }
+  yyjson_doc_free(doc);
+  return copy;
+}
+
+#ifdef GETMEDIA_ENABLE_YOUTUBE_JS
+static unsigned player_timestamp(const unsigned char *data, size_t size) {
+  const unsigned char *found = find_bytes(data, size, "signatureTimestamp");
+  if (!found)
+    return 0;
+  size_t p = (size_t)(found - data) + strlen("signatureTimestamp");
+  while (p < size && (data[p] == ' ' || data[p] == '\t'))
+    ++p;
+  if (p >= size || data[p++] != ':')
+    return 0;
+  while (p < size && (data[p] == ' ' || data[p] == '\t'))
+    ++p;
+  unsigned value = 0, digits = 0;
+  while (p < size && data[p] >= '0' && data[p] <= '9' && digits < 8) {
+    value = value * 10 + (unsigned)(data[p++] - '0');
+    ++digits;
+  }
+  return digits >= 5 ? value : 0;
+}
+
+/* Solve one n parameter without ever interpolating page code into the solver.
+ */
+static char *resolve_n(const char *url, const unsigned char *player,
+                       size_t player_size) {
+  const char *query = strchr(url, '?');
+  const char *n = query ? query + 1 : NULL;
+  while (n && *n) {
+    if (n[0] == 'n' && n[1] == '=') {
+      n += 2;
+      break;
+    }
+    n = strchr(n, '&');
+    if (n)
+      ++n;
+  }
+  if (!n || !*n) {
+    char *copy = malloc(strlen(url) + 1);
+    if (copy)
+      memcpy(copy, url, strlen(url) + 1);
+    return copy;
+  }
+  size_t nlen = strcspn(n, "&#");
+  if (!nlen || nlen > 256 ||
+      strspn(
+          n,
+          "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-") <
+          nlen ||
+      !player)
+    return NULL;
+  char challenge[257], requests[340];
+  memcpy(challenge, n, nlen);
+  challenge[nlen] = 0;
+  if (snprintf(requests, sizeof(requests),
+               "[{\"type\":\"n\",\"challenges\":[\"%s\"]}]", challenge) < 0)
+    return NULL;
+  char *result = NULL;
+  if (gm_youtube_js_solve((const char *)player, player_size, requests, &result))
+    return NULL;
+  yyjson_doc *doc = yyjson_read(result, strlen(result), 0);
+  free(result);
+  if (!doc)
+    return NULL;
+  yyjson_val *root = yyjson_doc_get_root(doc);
+  yyjson_val *entry = yyjson_arr_get(yyjson_obj_get(root, "responses"), 0);
+  const char *solved =
+      safe_string(yyjson_obj_get(yyjson_obj_get(entry, "data"), challenge));
+  char *encoded = solved ? curl_easy_escape(NULL, solved, 0) : NULL;
+  char *output = NULL;
+  if (encoded && strlen(encoded) <= 512) {
+    size_t prefix = (size_t)(n - url), suffix = strlen(n + nlen),
+           repl = strlen(encoded);
+    if (prefix + repl + suffix < 16384) {
+      output = malloc(prefix + repl + suffix + 1);
+      if (output) {
+        memcpy(output, url, prefix);
+        memcpy(output + prefix, encoded, repl);
+        memcpy(output + prefix + repl, n + nlen, suffix + 1);
+      }
+    }
+  }
+  curl_free(encoded);
+  yyjson_doc_free(doc);
+  return output;
+}
+static char *cipher_param(const char *cipher, const char *key) {
+  size_t keylen = strlen(key);
+  const char *p = cipher;
+  while (p && *p) {
+    if (!strncmp(p, key, keylen) && p[keylen] == '=') {
+      p += keylen + 1;
+      size_t len = strcspn(p, "&");
+      if (len > 16384)
+        return NULL;
+      int decoded_len = 0;
+      char *value = curl_easy_unescape(NULL, p, (int)len, &decoded_len);
+      if (value && (size_t)decoded_len != strlen(value)) {
+        curl_free(value);
+        return NULL;
+      }
+      return value;
+    }
+    p = strchr(p, '&');
+    if (p)
+      ++p;
+  }
+  return NULL;
+}
+
+static char *resolve_cipher(const char *cipher, const unsigned char *player,
+                            size_t player_size) {
+  if (!player || strlen(cipher) > 32768)
+    return NULL;
+  char *url = cipher_param(cipher, "url"),
+       *signature = cipher_param(cipher, "s"),
+       *parameter = cipher_param(cipher, "sp");
+  char *result = NULL, *encoded = NULL, *combined = NULL, *output = NULL;
+  yyjson_doc *doc = NULL;
+  if (!url || strchr(url, '#') || !signature || !*signature ||
+      strlen(signature) > 256 ||
+      strspn(signature, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz01"
+                        "23456789_-.~") != strlen(signature))
+    goto done;
+  if (parameter &&
+      (!*parameter || strlen(parameter) > 32 ||
+       strspn(
+           parameter,
+           "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_") !=
+           strlen(parameter)))
+    goto done;
+  const char *name = parameter ? parameter : "signature";
+  char requests[340];
+  if (snprintf(requests, sizeof(requests),
+               "[{\"type\":\"sig\",\"challenges\":[\"%s\"]}]", signature) < 0 ||
+      gm_youtube_js_solve((const char *)player, player_size, requests, &result))
+    goto done;
+  doc = yyjson_read(result, strlen(result), 0);
+  if (!doc)
+    goto done;
+  yyjson_val *entry =
+      yyjson_arr_get(yyjson_obj_get(yyjson_doc_get_root(doc), "responses"), 0);
+  const char *solved =
+      safe_string(yyjson_obj_get(yyjson_obj_get(entry, "data"), signature));
+  encoded = solved ? curl_easy_escape(NULL, solved, 0) : NULL;
+  if (!encoded || strlen(url) + strlen(name) + strlen(encoded) + 3 > 16384)
+    goto done;
+  size_t length = strlen(url) + strlen(name) + strlen(encoded) + 3;
+  combined = malloc(length);
+  if (!combined)
+    goto done;
+  snprintf(combined, length, "%s%c%s=%s", url, strchr(url, '?') ? '&' : '?',
+           name, encoded);
+  output = resolve_n(combined, player, player_size);
+done:
+  free(combined);
+  free(result);
+  curl_free(encoded);
+  curl_free(url);
+  curl_free(signature);
+  curl_free(parameter);
+  yyjson_doc_free(doc);
+  return output;
+}
+
+#endif
+
+static getmedia_stream_status youtube_extract(const gm_extractor_host *host,
+                                              const char *source,
+                                              int *handled) {
+  *handled = 1;
+  char id[12];
+  if (video_id(source, id) != 1)
+    return GETMEDIA_STREAM_INVALID_ARGUMENT;
+  char url[96];
+  if (snprintf(url, sizeof(url), "https://www.youtube.com/watch?v=%s", id) < 0)
+    return GETMEDIA_STREAM_INTERNAL_ERROR;
+  unsigned char *bytes = NULL;
+  size_t length = 0;
+  getmedia_stream_status status =
+      host->fetch_limited(host->user, url, 4 * 1024 * 1024, &bytes, &length);
+  if (status != GETMEDIA_STREAM_OK)
+    return status;
+  yyjson_doc *doc = player_response(bytes, length);
+  char *visitor = page_string(bytes, length, "\"VISITOR_DATA\"");
+  char *js_path = page_string(bytes, length, "\"jsUrl\"");
+  free(bytes);
+  if (!doc) {
+    free(visitor);
+    free(js_path);
+    return GETMEDIA_STREAM_UNSUPPORTED;
+  }
+  yyjson_val *root = yyjson_doc_get_root(doc);
+  const char *state = safe_string(
+      yyjson_obj_get(yyjson_obj_get(root, "playabilityStatus"), "status"));
+  yyjson_val *details = yyjson_obj_get(root, "videoDetails");
+  const char *actual_id = safe_string(yyjson_obj_get(details, "videoId"));
+  const char *title = safe_string(yyjson_obj_get(details, "title"));
+  if (!state || strcmp(state, "OK") || !actual_id || strcmp(actual_id, id) ||
+      !title) {
+    yyjson_doc_free(doc);
+    free(visitor);
+    free(js_path);
+    return GETMEDIA_STREAM_UNSUPPORTED;
+  }
+  status = host->text(host->user, title, 0);
+  const char *description =
+      safe_string(yyjson_obj_get(details, "shortDescription"));
+  if (status == GETMEDIA_STREAM_OK && description)
+    status = host->text(host->user, description, 1);
+  unsigned char *player = NULL;
+  size_t player_size = 0;
+  yyjson_doc *api_doc = NULL;
+#ifndef GETMEDIA_ENABLE_YOUTUBE_JS
+  (void)player_size;
+#endif
+#ifdef GETMEDIA_ENABLE_YOUTUBE_JS
+  if (status == GETMEDIA_STREAM_OK && visitor && js_path &&
+      host->youtube_post && !strncmp(js_path, "/s/player/", 10) &&
+      !strstr(js_path, "..") &&
+      strspn(js_path,
+             "/.abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"
+             "-") == strlen(js_path)) {
+    char player_url[1200];
+    if (snprintf(player_url, sizeof(player_url), "https://www.youtube.com%s",
+                 js_path) > 0 &&
+        host->fetch_limited(host->user, player_url, 8 * 1024 * 1024, &player,
+                            &player_size) == GETMEDIA_STREAM_OK) {
+      unsigned timestamp = player_timestamp(player, player_size);
+      if (timestamp) {
+        char body[1400];
+        int written = snprintf(
+            body, sizeof(body),
+            "{\"context\":{\"client\":{\"clientName\":\"TVHTML5\","
+            "\"clientVersion\":\"5.20260707\",\"deviceMake\":\"Samsung\","
+            "\"deviceModel\":\"UKS9800\",\"osName\":\"Tizen\",\"osVersion\":"
+            "\"2.4.0\",\"userAgent\":\"Mozilla/5.0 (SMART-TV; Linux; Tizen "
+            "2.4.0) AppleWebKit/538.1 (KHTML, like Gecko) Version/2.4.0 TV "
+            "Safari/"
+            "538.1\"}},\"videoId\":\"%s\",\"playbackContext\":{"
+            "\"contentPlaybackContext\":{\"html5Preference\":\"HTML5_PREF_"
+            "WANTS\",\"signatureTimestamp\":%u}},\"contentCheckOk\":true,"
+            "\"racyCheckOk\":true}",
+            id, timestamp);
+        unsigned char *api_bytes = NULL;
+        size_t api_len = 0;
+        if (written > 0 && (size_t)written < sizeof(body) &&
+            host->youtube_post(
+                host->user,
+                "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
+                body, visitor, 4 * 1024 * 1024, &api_bytes,
+                &api_len) == GETMEDIA_STREAM_OK)
+          api_doc = yyjson_read((const char *)api_bytes, api_len, 0);
+        free(api_bytes);
+      }
+    }
+  }
+#endif
+  yyjson_val *api_root = api_doc ? yyjson_doc_get_root(api_doc) : NULL;
+  const char *api_state = safe_string(
+      yyjson_obj_get(yyjson_obj_get(api_root, "playabilityStatus"), "status"));
+  const char *api_id = safe_string(
+      yyjson_obj_get(yyjson_obj_get(api_root, "videoDetails"), "videoId"));
+  if (api_state && !strcmp(api_state, "OK") && api_id && !strcmp(api_id, id))
+    root = api_root;
+  yyjson_val *streaming = yyjson_obj_get(root, "streamingData");
+  yyjson_val *formats = yyjson_obj_get(streaming, "formats"), *entry;
+  size_t i, max;
+  yyjson_arr_foreach(formats, i, max, entry) {
+    const char *direct = safe_string(yyjson_obj_get(entry, "url"));
+    if (status != GETMEDIA_STREAM_OK || yyjson_obj_get(entry, "drmFamilies") ||
+        yyjson_obj_get(entry, "licenseInfos"))
+      continue;
+#ifdef GETMEDIA_ENABLE_YOUTUBE_JS
+    const char *cipher = safe_string(yyjson_obj_get(entry, "signatureCipher"));
+    if (!cipher)
+      cipher = safe_string(yyjson_obj_get(entry, "cipher"));
+    char *resolved = direct   ? resolve_n(direct, player, player_size)
+                     : cipher ? resolve_cipher(cipher, player, player_size)
+                              : NULL;
+    if (resolved) {
+      status = host->format(host->user, resolved, GETMEDIA_FORMAT_DIRECT);
+      free(resolved);
+    }
+#else
+    if (direct && !strstr(direct, "&n=") && !strstr(direct, "?n="))
+      status = host->format(host->user, direct, GETMEDIA_FORMAT_DIRECT);
+#endif
+  }
+  free(player);
+  free(visitor);
+  free(js_path);
+  yyjson_doc_free(api_doc);
+  yyjson_doc_free(doc);
+  return status;
+}
+
+const gm_extractor gm_youtube_extractor = {"youtube", youtube_match,
+                                           youtube_extract};

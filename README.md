@@ -11,7 +11,7 @@ Clone [the repository](https://github.com/zfogg/libgetmedia) with submodules, th
 ## Build and test
 
 Prerequisites include Git, CMake 4.5 or later, Ninja, Clang, a supported linker,
-pkg-config, libcurl 7.85 or later, libuv, libxml2, Python 3, Cargo for the
+pkg-config, libcurl 7.85 or later, libuv 1.34 or later, libxml2, Python 3, Cargo for the
 Raplace host tool, and dprint. The HTTP and media APIs are always built. Windows Clang requires a
 Windows SDK and MSVC-compatible runtime; run from an environment where those
 tools are available. `make setup` validates required tools and uses repository-
@@ -70,9 +70,10 @@ getmedia -g URL # selected media URL
 
 `-o` supports `%(title)s` and `%(ext)s`. Existing files are preserved unless
 `--force-overwrites` is specified. `--allow-private-network` enables access to
-trusted local addresses. For HLS and DASH, `%(ext)s` is based on the downloaded
-container (`mp4`, `ts`, or `bin` when unknown), and must appear in the filename
-rather than a directory. Format IDs are numbers from `-F`; yt-dlp's full
+trusted local addresses. For HLS, DASH, and direct URLs without an extension,
+`%(ext)s` is based on the downloaded container (`mp4`, `ts`, or `bin` when
+unknown), and must appear in the filename rather than a directory. Format IDs
+are numbers from `-F`; yt-dlp's full
 format-selection expressions and output templates are not yet supported.
 Use `getmedia --help` for all options. The media API is available in
 `include/getmedia/`; see [the C guide](docs/c.md) and the binding READMEs. Python bindings live in `ffi/python`; set
@@ -80,6 +81,15 @@ Use `getmedia --help` for all options. The media API is available in
 `uv run pytest`. Enable `GETMEDIA_BUILD_PYTHON=ON` for CTest integration.
 
 ## Supported sites
+
+Public YouTube watch, short, and embed URLs can be resolved using the YouTube
+player API and the bundled yt-dlp EJS challenge solver. Currently only
+progressive formats containing both audio and video are exposed; separate
+audio/video tracks, playlists, account-only videos, and DRM are not supported.
+YouTube changes its clients and player regularly, so availability can change.
+The embedded QuickJS-NG runtime and solver are enabled by default and can be
+disabled with `GETMEDIA_ENABLE_YOUTUBE_JS=OFF`; with it disabled, only directly
+available YouTube formats that do not require a challenge can be used.
 
 Public PeerTube `/w/<id>` and
 `/videos/watch/<id>` URLs use the instance's public video API to discover

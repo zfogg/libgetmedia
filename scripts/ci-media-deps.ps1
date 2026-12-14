@@ -27,5 +27,5 @@ if ($env:GITHUB_ENV) {
     "PKG_CONFIG_PATH=$env:PKG_CONFIG_PATH" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 }
 if ($env:GITHUB_PATH) { (Join-Path $prefix 'bin') | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append }
-& $pkg --exists 'libcurl >= 7.85.0' libuv libxml-2.0
+& $pkg --exists 'libcurl >= 7.85.0' 'libuv >= 1.34.0' libxml-2.0
 if ($LASTEXITCODE -ne 0) { throw 'Installed media dependency metadata is incomplete.' }

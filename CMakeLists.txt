@@ -58,9 +58,11 @@ option(GETMEDIA_BUILD_TESTS "Build tests" ON)
 option(GETMEDIA_BUILD_EXAMPLES "Build examples" OFF)
 option(GETMEDIA_BUILD_DOCS "Expose documentation targets" OFF)
 option(GETMEDIA_ENABLE_FFMPEG "Build optional FFmpeg remuxing support" OFF)
+option(GETMEDIA_ENABLE_YOUTUBE_JS
+       "Embed QuickJS and the yt-dlp YouTube challenge solver" ON)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(GETMEDIA_CURL REQUIRED IMPORTED_TARGET libcurl>=7.85.0)
-pkg_check_modules(GETMEDIA_UV REQUIRED IMPORTED_TARGET libuv)
+pkg_check_modules(GETMEDIA_UV REQUIRED IMPORTED_TARGET libuv>=1.34.0)
 pkg_check_modules(GETMEDIA_XML REQUIRED IMPORTED_TARGET libxml-2.0)
 if(GETMEDIA_ENABLE_FFMPEG)
   pkg_check_modules(
@@ -77,6 +79,58 @@ set(GETMEDIA_LIBRARY_NAME "getmedia"
 set(GETMEDIA_CLI_NAME "getmedia" CACHE STRING "CLI executable name")
 include(cmake/CompilerOptions.cmake)
 include(cmake/YYJSON.cmake)
+if(GETMEDIA_ENABLE_YOUTUBE_JS)
+  include(cmake/QuickJS.cmake)
+  include(cmake/EJS.cmake)
+  file(
+    READ "${GETMEDIA_EJS_ROOT}/yt_dlp_ejs/yt/solver/lib.min.js"
+    _ejs_license_source
+    LIMIT 4096)
+  string(FIND "${_ejs_license_source}" "*/" _ejs_notice_end)
+  if(_ejs_notice_end LESS 0)
+    message(FATAL_ERROR "yt-dlp-ejs bundled license notices are missing")
+  endif()
+  math(EXPR _ejs_notice_length "${_ejs_notice_end} + 2")
+  string(SUBSTRING "${_ejs_license_source}" 0 ${_ejs_notice_length} _ejs_notice)
+  file(WRITE "${PROJECT_BINARY_DIR}/yt-dlp-ejs-bundled-NOTICE"
+       "${_ejs_notice}\n")
+  add_library(
+    getmedia-quickjs
+    OBJECT
+      "${GETMEDIA_QUICKJS_SOURCE}/dtoa.c"
+      "${GETMEDIA_QUICKJS_SOURCE}/libregexp.c"
+      "${GETMEDIA_QUICKJS_SOURCE}/libunicode.c"
+      "${GETMEDIA_QUICKJS_SOURCE}/quickjs.c")
+  set_target_properties(
+    getmedia-quickjs
+    PROPERTIES POSITION_INDEPENDENT_CODE YES C_VISIBILITY_PRESET hidden)
+  target_include_directories(
+    getmedia-quickjs
+    PRIVATE "${GETMEDIA_QUICKJS_SOURCE}")
+  target_compile_definitions(
+    getmedia-quickjs
+    PRIVATE
+      _GNU_SOURCE $<$<BOOL:${WIN32}>:WIN32_LEAN_AND_MEAN>
+      $<$<BOOL:${WIN32}>:_WIN32_WINNT=0x0601>)
+  if(MSVC)
+    target_compile_options(getmedia-quickjs PRIVATE /w)
+  else()
+    target_compile_options(getmedia-quickjs PRIVATE -w)
+  endif()
+  set(_ejs_c "${PROJECT_BINARY_DIR}/generated/ejs_bundle.c")
+  add_custom_command(
+    OUTPUT "${_ejs_c}"
+    COMMAND
+      "${CMAKE_COMMAND}"
+      "-DEJS_LIB=${GETMEDIA_EJS_ROOT}/yt_dlp_ejs/yt/solver/lib.min.js"
+      "-DEJS_CORE=${GETMEDIA_EJS_ROOT}/yt_dlp_ejs/yt/solver/core.min.js"
+      "-DOUTPUT_FILE=${_ejs_c}" -P "${PROJECT_SOURCE_DIR}/cmake/EmbedEJS.cmake"
+    DEPENDS
+      "${PROJECT_SOURCE_DIR}/cmake/EmbedEJS.cmake"
+      "${GETMEDIA_EJS_ROOT}/yt_dlp_ejs/yt/solver/lib.min.js"
+      "${GETMEDIA_EJS_ROOT}/yt_dlp_ejs/yt/solver/core.min.js"
+    VERBATIM)
+endif()
 add_library(getmedia-yyjson OBJECT "${GETMEDIA_YYJSON_SOURCE}/src/yyjson.c")
 getmedia_configure_target(getmedia-yyjson)
 set_target_properties(
@@ -128,6 +182,7 @@ function(getmedia_library target kind exported)
       src/media/hls/live.c
       src/media/dash/manifest.c
       src/media/extract.c
+      src/extractors/youtube.c
       src/extractors/peertube.c
       src/extractors/generic.c
       $<TARGET_OBJECTS:getmedia-yyjson>
@@ -135,6 +190,18 @@ function(getmedia_library target kind exported)
       src/media/seek.c
       src/media/download.c)
   target_include_directories(${target} PRIVATE "${GETMEDIA_YYJSON_SOURCE}/src")
+  if(GETMEDIA_ENABLE_YOUTUBE_JS)
+    target_sources(
+      ${target}
+      PRIVATE
+        src/extractors/youtube_js.c "${_ejs_c}"
+        $<TARGET_OBJECTS:getmedia-quickjs>)
+    target_include_directories(${target} PRIVATE "${GETMEDIA_QUICKJS_SOURCE}")
+    target_compile_definitions(${target} PRIVATE GETMEDIA_ENABLE_YOUTUBE_JS=1)
+    if(UNIX)
+      target_link_libraries(${target} PRIVATE m)
+    endif()
+  endif()
   target_link_libraries(
     ${target}
     PRIVATE
@@ -309,6 +376,28 @@ if(GETMEDIA_BUILD_TESTS)
   find_package(Python3 3.11 REQUIRED COMPONENTS Interpreter)
 endif()
 if(GETMEDIA_BUILD_TESTS)
+  add_executable(getmedia-youtube-test tests/unit/youtube.c
+                 src/extractors/youtube.c $<TARGET_OBJECTS:getmedia-yyjson>)
+  getmedia_configure_target(getmedia-youtube-test)
+  target_compile_definitions(
+    getmedia-youtube-test
+    PRIVATE GETMEDIA_ENABLE_YOUTUBE_JS=1)
+  target_include_directories(
+    getmedia-youtube-test
+    PRIVATE
+      "${GETMEDIA_YYJSON_SOURCE}/src" "${PROJECT_SOURCE_DIR}/include"
+      "${PROJECT_BINARY_DIR}/generated")
+  target_link_libraries(getmedia-youtube-test PRIVATE PkgConfig::GETMEDIA_CURL)
+  add_test(NAME youtube-extractor COMMAND getmedia-youtube-test)
+  if(GETMEDIA_ENABLE_YOUTUBE_JS)
+    add_executable(getmedia-youtube-js-test tests/unit/youtube_js.c)
+    getmedia_configure_target(getmedia-youtube-js-test)
+    target_compile_definitions(
+      getmedia-youtube-js-test
+      PRIVATE _CRT_SECURE_NO_WARNINGS)
+    target_link_libraries(getmedia-youtube-js-test PRIVATE ${default_library})
+    add_test(NAME youtube-js COMMAND getmedia-youtube-js-test)
+  endif()
   add_executable(getmedia-recast-test tests/unit/recast_cleanup.c)
   target_include_directories(
     getmedia-recast-test
@@ -483,7 +572,7 @@ if(GETMEDIA_ENABLE_FFMPEG)
     FILES include/getmedia/remux.h
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/getmedia)
 endif()
-set(GETMEDIA_PC_DEPENDENCIES "libcurl >= 7.85.0, libuv, libxml-2.0")
+set(GETMEDIA_PC_DEPENDENCIES "libcurl >= 7.85.0, libuv >= 1.34.0, libxml-2.0")
 if(GETMEDIA_ENABLE_FFMPEG)
   string(APPEND GETMEDIA_PC_DEPENDENCIES
          ", libavformat, libavcodec, libavutil, libswresample")
@@ -493,6 +582,19 @@ set(GETMEDIA_PC_PRIVATE_REQUIRES "Requires.private: ${GETMEDIA_PC_DEPENDENCIES}"
 install(
   FILES LICENSE NOTICE
   DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/libgetmedia")
+if(GETMEDIA_ENABLE_YOUTUBE_JS)
+  install(
+    FILES "${GETMEDIA_QUICKJS_SOURCE}/LICENSE"
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/libgetmedia"
+    RENAME quickjs-LICENSE)
+  install(
+    FILES "${GETMEDIA_EJS_ROOT}/yt_dlp_ejs-0.9.0.dist-info/licenses/LICENSE"
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/libgetmedia"
+    RENAME yt-dlp-ejs-LICENSE)
+  install(
+    FILES "${PROJECT_BINARY_DIR}/yt-dlp-ejs-bundled-NOTICE"
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/libgetmedia")
+endif()
 install(
   FILES "${PROJECT_BINARY_DIR}/generated/libgetmedia/export.h"
   DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/libgetmedia")
@@ -514,9 +616,13 @@ install(
   DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/libgetmedia")
 set(GETMEDIA_PC_LIBRARY "${GETMEDIA_LIBRARY_NAME}")
 set(GETMEDIA_PC_CFLAGS "")
+set(GETMEDIA_PC_SYSTEM_LIBS "")
 if(NOT GETMEDIA_BUILD_SHARED)
   set(GETMEDIA_PC_PRIVATE_REQUIRES "Requires: ${GETMEDIA_PC_DEPENDENCIES}")
   set(GETMEDIA_PC_CFLAGS "-DGETMEDIA_STATIC_DEFINE")
+  if(GETMEDIA_ENABLE_YOUTUBE_JS AND UNIX)
+    set(GETMEDIA_PC_SYSTEM_LIBS "-lm")
+  endif()
   if(WIN32)
     string(APPEND GETMEDIA_PC_LIBRARY "-static")
   endif()
@@ -530,6 +636,9 @@ install(
 if(GETMEDIA_BUILD_STATIC AND GETMEDIA_BUILD_SHARED)
   set(GETMEDIA_PC_PRIVATE_REQUIRES "Requires: ${GETMEDIA_PC_DEPENDENCIES}")
   set(GETMEDIA_PC_CFLAGS "-DGETMEDIA_STATIC_DEFINE")
+  if(GETMEDIA_ENABLE_YOUTUBE_JS AND UNIX)
+    set(GETMEDIA_PC_SYSTEM_LIBS "-lm")
+  endif()
   if(WIN32)
     string(APPEND GETMEDIA_PC_LIBRARY "-static")
   endif()
