@@ -1,7 +1,5 @@
 #include "extractor.h"
-#ifdef GETMEDIA_ENABLE_YOUTUBE_JS
 #include "youtube_js.h"
-#endif
 #include <curl/curl.h>
 #include <getmedia/media.h>
 #include <stdio.h>
@@ -141,7 +139,6 @@ static char *page_string(const unsigned char *data, size_t size,
   return copy;
 }
 
-#ifdef GETMEDIA_ENABLE_YOUTUBE_JS
 static unsigned player_timestamp(const unsigned char *data, size_t size) {
   const unsigned char *found = find_bytes(data, size, "signatureTimestamp");
   if (!found)
@@ -304,8 +301,6 @@ done:
   return output;
 }
 
-#endif
-
 static getmedia_stream_status youtube_extract(const gm_extractor_host *host,
                                               const char *source,
                                               int *handled) {
@@ -352,10 +347,6 @@ static getmedia_stream_status youtube_extract(const gm_extractor_host *host,
   unsigned char *player = NULL;
   size_t player_size = 0;
   yyjson_doc *api_doc = NULL;
-#ifndef GETMEDIA_ENABLE_YOUTUBE_JS
-  (void)player_size;
-#endif
-#ifdef GETMEDIA_ENABLE_YOUTUBE_JS
   if (status == GETMEDIA_STREAM_OK && visitor && js_path &&
       host->youtube_post && !strncmp(js_path, "/s/player/", 10) &&
       !strstr(js_path, "..") &&
@@ -396,7 +387,6 @@ static getmedia_stream_status youtube_extract(const gm_extractor_host *host,
       }
     }
   }
-#endif
   yyjson_val *api_root = api_doc ? yyjson_doc_get_root(api_doc) : NULL;
   const char *api_state = safe_string(
       yyjson_obj_get(yyjson_obj_get(api_root, "playabilityStatus"), "status"));
@@ -412,7 +402,6 @@ static getmedia_stream_status youtube_extract(const gm_extractor_host *host,
     if (status != GETMEDIA_STREAM_OK || yyjson_obj_get(entry, "drmFamilies") ||
         yyjson_obj_get(entry, "licenseInfos"))
       continue;
-#ifdef GETMEDIA_ENABLE_YOUTUBE_JS
     const char *cipher = safe_string(yyjson_obj_get(entry, "signatureCipher"));
     if (!cipher)
       cipher = safe_string(yyjson_obj_get(entry, "cipher"));
@@ -423,10 +412,6 @@ static getmedia_stream_status youtube_extract(const gm_extractor_host *host,
       status = host->format(host->user, resolved, GETMEDIA_FORMAT_DIRECT);
       free(resolved);
     }
-#else
-    if (direct && !strstr(direct, "&n=") && !strstr(direct, "?n="))
-      status = host->format(host->user, direct, GETMEDIA_FORMAT_DIRECT);
-#endif
   }
   free(player);
   free(visitor);

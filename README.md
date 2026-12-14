@@ -87,9 +87,7 @@ player API and the bundled yt-dlp EJS challenge solver. Currently only
 progressive formats containing both audio and video are exposed; separate
 audio/video tracks, playlists, account-only videos, and DRM are not supported.
 YouTube changes its clients and player regularly, so availability can change.
-The embedded QuickJS-NG runtime and solver are enabled by default and can be
-disabled with `GETMEDIA_ENABLE_YOUTUBE_JS=OFF`; with it disabled, only directly
-available YouTube formats that do not require a challenge can be used.
+The embedded QuickJS-NG runtime and challenge solver are required parts of the build.
 
 Public PeerTube `/w/<id>` and
 `/videos/watch/<id>` URLs use the instance's public video API to discover

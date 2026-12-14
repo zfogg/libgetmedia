@@ -1,3 +1,5 @@
+#define gm_youtube_extractor gm_youtube_test_extractor
+#define gm_youtube_js_solve gm_mock_youtube_js_solve
 #include "../../src/extractors/extractor.h"
 #include <getmedia/media.h>
 #include <stdio.h>
@@ -90,7 +92,7 @@ static getmedia_stream_status post(void *user, const char *url,
   ++posted;
   return GETMEDIA_STREAM_OK;
 }
-int main(void) {
+int gm_test_youtube_extractor(void) {
   const gm_extractor *e = &gm_youtube_extractor;
   if (!e->match("https://www.youtube.com/watch?v=abcDEF123_-") ||
       !e->match("https://youtu.be/abcDEF123_-?t=2") ||
