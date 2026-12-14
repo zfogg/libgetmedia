@@ -133,9 +133,7 @@ set_target_properties(
 target_include_directories(
   getmedia-yyjson
   PRIVATE "${GETMEDIA_YYJSON_SOURCE}/src")
-target_compile_definitions(
-  getmedia-yyjson
-  PRIVATE YYJSON_DISABLE_WRITER=1 YYJSON_READER_DEPTH_LIMIT=64)
+target_compile_definitions(getmedia-yyjson PRIVATE YYJSON_READER_DEPTH_LIMIT=64)
 if(MSVC)
   target_compile_options(getmedia-yyjson PRIVATE /WX-)
 else()

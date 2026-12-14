@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <yyjson.h>
 
 static const char *fixture;
 static int emitted;
@@ -15,12 +16,31 @@ static int solver_calls;
 static int detailed;
 static const char *expected_url = "https://media.example/video.mp4";
 static int malicious_player;
+static int string_is(yyjson_val *value, const char *expected) {
+  const char *actual = yyjson_get_str(value);
+  return actual && !strcmp(actual, expected);
+}
 int gm_youtube_js_solve(const char *player, size_t player_size,
                         const char *requests, char **result) {
   (void)player;
   (void)player_size;
   ++solver_calls;
-  if (!strstr(requests, "challenge") && !strstr(requests, "secret"))
+  yyjson_doc *doc = yyjson_read(requests, strlen(requests), 0);
+  yyjson_val *root = yyjson_doc_get_root(doc);
+  yyjson_val *n = yyjson_arr_get(root, 0), *sig = yyjson_arr_get(root, 1);
+  yyjson_val *n_values = yyjson_obj_get(n, "challenges");
+  yyjson_val *sig_values = yyjson_obj_get(sig, "challenges");
+  int valid =
+      yyjson_arr_size(root) == 2 && string_is(yyjson_obj_get(n, "type"), "n") &&
+      string_is(yyjson_obj_get(sig, "type"), "sig") &&
+      (use_cipher ? yyjson_arr_size(n_values) == 0 &&
+                        yyjson_arr_size(sig_values) == 1 &&
+                        string_is(yyjson_arr_get(sig_values, 0), "secret")
+                  : yyjson_arr_size(n_values) == 1 &&
+                        string_is(yyjson_arr_get(n_values, 0), "challenge") &&
+                        yyjson_arr_size(sig_values) == 0);
+  yyjson_doc_free(doc);
+  if (!valid)
     return -1;
   const char *value = "{\"responses\":[{\"data\":{\"challenge\":\"solved\"}},{"
                       "\"data\":{\"secret\":\"signed\"}}]}";
@@ -92,10 +112,26 @@ static getmedia_stream_status post(void *user, const char *url,
                                    size_t limit, unsigned char **data,
                                    size_t *length) {
   (void)user;
-  if (strcmp(url,
+  yyjson_doc *doc = yyjson_read(body, strlen(body), 0);
+  yyjson_val *root = yyjson_doc_get_root(doc);
+  yyjson_val *client =
+      yyjson_obj_get(yyjson_obj_get(root, "context"), "client");
+  yyjson_val *content = yyjson_obj_get(yyjson_obj_get(root, "playbackContext"),
+                                       "contentPlaybackContext");
+  int valid =
+      string_is(yyjson_obj_get(root, "videoId"), "abcDEF123_-") &&
+      string_is(yyjson_obj_get(client, "clientName"), "TVHTML5") &&
+      string_is(yyjson_obj_get(client, "clientVersion"), "5.20260707") &&
+      string_is(yyjson_obj_get(content, "html5Preference"),
+                "HTML5_PREF_WANTS") &&
+      yyjson_get_uint(yyjson_obj_get(content, "signatureTimestamp")) == 12345 &&
+      yyjson_is_true(yyjson_obj_get(root, "contentCheckOk")) &&
+      yyjson_is_true(yyjson_obj_get(root, "racyCheckOk"));
+  yyjson_doc_free(doc);
+  if (!valid ||
+      strcmp(url,
              "https://www.youtube.com/youtubei/v1/player?prettyPrint=false") ||
-      strcmp(visitor, "visitor-123") || !strstr(body, "12345") ||
-      limit != 4 * 1024 * 1024)
+      strcmp(visitor, "visitor-123") || limit != 4 * 1024 * 1024)
     return GETMEDIA_STREAM_INTERNAL_ERROR;
   const char *response =
       use_adaptive

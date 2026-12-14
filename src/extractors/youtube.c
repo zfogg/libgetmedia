@@ -247,15 +247,75 @@ static void collect_challenges(yyjson_val *formats, challenge_set *set) {
     curl_free(signature);
   }
 }
-static int append_request(char *buffer, size_t capacity, size_t *used,
-                          const char *text) {
-  size_t len = strlen(text);
-  if (len >= capacity - *used)
-    return -1;
-  memcpy(buffer + *used, text, len);
-  *used += len;
-  buffer[*used] = 0;
-  return 0;
+static char *challenge_requests(const challenge_set *set) {
+  yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
+  if (!doc)
+    return NULL;
+  yyjson_mut_val *root = yyjson_mut_arr(doc);
+  yyjson_mut_doc_set_root(doc, root);
+  int ok = root != NULL;
+  for (size_t type = 0; ok && type < 2; ++type) {
+    yyjson_mut_val *entry = yyjson_mut_obj(doc);
+    yyjson_mut_val *values =
+        entry ? yyjson_mut_obj_add_arr(doc, entry, "challenges") : NULL;
+    ok = entry && values &&
+         yyjson_mut_obj_add_str(doc, entry, "type", type ? "sig" : "n") &&
+         yyjson_mut_arr_add_val(root, entry);
+    size_t count = type ? set->sig_count : set->n_count;
+    for (size_t i = 0; ok && i < count; ++i)
+      ok = yyjson_mut_arr_add_str(doc, values, type ? set->sig[i] : set->n[i]);
+  }
+  size_t length = 0;
+  char *json = ok ? yyjson_mut_write(doc, 0, &length) : NULL;
+  yyjson_mut_doc_free(doc);
+  if (length >= 64 * 1024) {
+    free(json);
+    return NULL;
+  }
+  return json;
+}
+
+static char *player_request(const char *id, unsigned timestamp) {
+  yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
+  if (!doc)
+    return NULL;
+  yyjson_mut_val *root = yyjson_mut_obj(doc);
+  yyjson_mut_doc_set_root(doc, root);
+  yyjson_mut_val *context =
+      root ? yyjson_mut_obj_add_obj(doc, root, "context") : NULL;
+  yyjson_mut_val *client =
+      context ? yyjson_mut_obj_add_obj(doc, context, "client") : NULL;
+  yyjson_mut_val *playback =
+      root ? yyjson_mut_obj_add_obj(doc, root, "playbackContext") : NULL;
+  yyjson_mut_val *content =
+      playback ? yyjson_mut_obj_add_obj(doc, playback, "contentPlaybackContext")
+               : NULL;
+  int ok =
+      client && content &&
+      yyjson_mut_obj_add_str(doc, client, "clientName", "TVHTML5") &&
+      yyjson_mut_obj_add_str(doc, client, "clientVersion", "5.20260707") &&
+      yyjson_mut_obj_add_str(doc, client, "deviceMake", "Samsung") &&
+      yyjson_mut_obj_add_str(doc, client, "deviceModel", "UKS9800") &&
+      yyjson_mut_obj_add_str(doc, client, "osName", "Tizen") &&
+      yyjson_mut_obj_add_str(doc, client, "osVersion", "2.4.0") &&
+      yyjson_mut_obj_add_str(
+          doc, client, "userAgent",
+          "Mozilla/5.0 (SMART-TV; Linux; Tizen 2.4.0) AppleWebKit/538.1 "
+          "(KHTML, like Gecko) Version/2.4.0 TV Safari/538.1") &&
+      yyjson_mut_obj_add_str(doc, root, "videoId", id) &&
+      yyjson_mut_obj_add_str(doc, content, "html5Preference",
+                             "HTML5_PREF_WANTS") &&
+      yyjson_mut_obj_add_uint(doc, content, "signatureTimestamp", timestamp) &&
+      yyjson_mut_obj_add_bool(doc, root, "contentCheckOk", true) &&
+      yyjson_mut_obj_add_bool(doc, root, "racyCheckOk", true);
+  size_t length = 0;
+  char *json = ok ? yyjson_mut_write(doc, 0, &length) : NULL;
+  yyjson_mut_doc_free(doc);
+  if (length >= 1400) {
+    free(json);
+    return NULL;
+  }
+  return json;
 }
 static yyjson_doc *solve_challenges(yyjson_val *streaming,
                                     const unsigned char *player,
@@ -271,31 +331,15 @@ static yyjson_doc *solve_challenges(yyjson_val *streaming,
     free(set);
     return NULL;
   }
-  char *requests = malloc(64 * 1024);
-  size_t used = 0;
+  char *requests = challenge_requests(set);
   if (!requests) {
     free(set);
     return NULL;
   }
-  int failed = append_request(requests, 64 * 1024, &used,
-                              "[{\"type\":\"n\",\"challenges\":[");
-  for (size_t i = 0; !failed && i < set->n_count; ++i)
-    failed = append_request(requests, 64 * 1024, &used, i ? ",\"" : "\"") ||
-             append_request(requests, 64 * 1024, &used, set->n[i]) ||
-             append_request(requests, 64 * 1024, &used, "\"");
-  if (!failed)
-    failed = append_request(requests, 64 * 1024, &used,
-                            "]},{\"type\":\"sig\",\"challenges\":[");
-  for (size_t i = 0; !failed && i < set->sig_count; ++i)
-    failed = append_request(requests, 64 * 1024, &used, i ? ",\"" : "\"") ||
-             append_request(requests, 64 * 1024, &used, set->sig[i]) ||
-             append_request(requests, 64 * 1024, &used, "\"");
-  if (!failed)
-    failed = append_request(requests, 64 * 1024, &used, "]}]");
   char *result = NULL;
   yyjson_doc *doc = NULL;
-  if (!failed && !gm_youtube_js_solve((const char *)player, player_size,
-                                      requests, &result))
+  if (!gm_youtube_js_solve((const char *)player, player_size, requests,
+                           &result))
     doc = yyjson_read(result, strlen(result), 0);
   free(result);
   free(requests);
@@ -445,23 +489,10 @@ static getmedia_stream_status youtube_extract(const gm_extractor_host *host,
                             &player_size) == GETMEDIA_STREAM_OK) {
       unsigned timestamp = player_timestamp(player, player_size);
       if (timestamp) {
-        char body[1400];
-        int written = snprintf(
-            body, sizeof(body),
-            "{\"context\":{\"client\":{\"clientName\":\"TVHTML5\","
-            "\"clientVersion\":\"5.20260707\",\"deviceMake\":\"Samsung\","
-            "\"deviceModel\":\"UKS9800\",\"osName\":\"Tizen\",\"osVersion\":"
-            "\"2.4.0\",\"userAgent\":\"Mozilla/5.0 (SMART-TV; Linux; Tizen "
-            "2.4.0) AppleWebKit/538.1 (KHTML, like Gecko) Version/2.4.0 TV "
-            "Safari/"
-            "538.1\"}},\"videoId\":\"%s\",\"playbackContext\":{"
-            "\"contentPlaybackContext\":{\"html5Preference\":\"HTML5_PREF_"
-            "WANTS\",\"signatureTimestamp\":%u}},\"contentCheckOk\":true,"
-            "\"racyCheckOk\":true}",
-            id, timestamp);
+        char *body = player_request(id, timestamp);
         unsigned char *api_bytes = NULL;
         size_t api_len = 0;
-        if (written > 0 && (size_t)written < sizeof(body) &&
+        if (body &&
             host->youtube_post(
                 host->user,
                 "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
@@ -469,6 +500,7 @@ static getmedia_stream_status youtube_extract(const gm_extractor_host *host,
                 &api_len) == GETMEDIA_STREAM_OK)
           api_doc = yyjson_read((const char *)api_bytes, api_len, 0);
         free(api_bytes);
+        free(body);
       }
     }
   }
