@@ -50,7 +50,7 @@ fi
 if $ci; then
 	case "$(uname -s)" in
 	Linux)
-		if ! pkg-config --exists 'libcurl >= 7.85.0' libuv libxml-2.0; then
+		if ! pkg-config --exists 'libcurl >= 7.85.0' 'libuv >= 1.34.0' libxml-2.0; then
 			sudo apt-get update
 			sudo apt-get install -y pkg-config libcurl4-openssl-dev libuv1-dev libxml2-dev
 		fi
@@ -64,7 +64,7 @@ if $ci; then
 	esac
 fi
 pkg_config=${PKG_CONFIG:-pkg-config}
-if ! command -v "$pkg_config" >/dev/null 2>&1 || ! "$pkg_config" --exists 'libcurl >= 7.85.0' libuv libxml-2.0; then
+if ! command -v "$pkg_config" >/dev/null 2>&1 || ! "$pkg_config" --exists 'libcurl >= 7.85.0' 'libuv >= 1.34.0' libxml-2.0; then
 	printf '%s\n' 'Install pkg-config, libcurl, libuv and libxml2 development packages and set PKG_CONFIG_PATH.' >&2
 	exit 1
 fi

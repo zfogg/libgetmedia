@@ -11,7 +11,7 @@ Clone [the repository](https://github.com/zfogg/libgetmedia) with submodules, th
 ## Build and test
 
 Prerequisites include Git, CMake 4.5 or later, Ninja, Clang, a supported linker,
-pkg-config, libcurl 7.85 or later, libuv, libxml2, Python 3, Cargo for the
+pkg-config, libcurl 7.85 or later, libuv 1.34 or later, libxml2, Python 3, Cargo for the
 Raplace host tool, and dprint. The HTTP and media APIs are always built. Windows Clang requires a
 Windows SDK and MSVC-compatible runtime; run from an environment where those
 tools are available. `make setup` validates required tools and uses repository-

@@ -35,7 +35,8 @@ set(binding_pc_system_libs "")
 if(GETMEDIA_ENABLE_YOUTUBE_JS AND UNIX AND go_linkage STREQUAL "static")
   set(binding_pc_system_libs "-lm")
 endif()
-set(binding_pc_requires "Requires: libcurl >= 7.85.0, libuv, libxml-2.0")
+set(binding_pc_requires
+    "Requires: libcurl >= 7.85.0, libuv >= 1.34.0, libxml-2.0")
 if(GETMEDIA_ENABLE_FFMPEG)
   string(APPEND binding_pc_requires
          ", libavformat, libavcodec, libavutil, libswresample")

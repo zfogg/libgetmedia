@@ -141,6 +141,15 @@ int main(void) {
           GETMEDIA_STREAM_OK ||
       posted != 2 || emitted != 4 || malicious_player)
     return 7;
+  fixture =
+      "ytInitialPlayerResponse = {\"playabilityStatus\":{\"status\":\"OK\"},"
+      "\"videoDetails\":{\"videoId\":\"abcDEF123_-\",\"title\":\"Sample\"},"
+      "\"streamingData\":{\"formats\":[{\"url\":\"https://media.example/"
+      "video.mp4\",\"drmFamilies\":[\"widevine\"]}]}};";
+  if (e->extract(&host, "https://youtu.be/abcDEF123_-", &handled) !=
+          GETMEDIA_STREAM_OK ||
+      emitted != 4)
+    return 8;
   fixture = "ytInitialPlayerResponse = "
             "{\"playabilityStatus\":{\"status\":\"LOGIN_REQUIRED\"}};";
   if (e->extract(&host, "https://youtu.be/abcDEF123_-", &handled) !=

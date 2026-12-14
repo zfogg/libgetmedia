@@ -62,7 +62,7 @@ option(GETMEDIA_ENABLE_YOUTUBE_JS
        "Embed QuickJS and the yt-dlp YouTube challenge solver" ON)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(GETMEDIA_CURL REQUIRED IMPORTED_TARGET libcurl>=7.85.0)
-pkg_check_modules(GETMEDIA_UV REQUIRED IMPORTED_TARGET libuv)
+pkg_check_modules(GETMEDIA_UV REQUIRED IMPORTED_TARGET libuv>=1.34.0)
 pkg_check_modules(GETMEDIA_XML REQUIRED IMPORTED_TARGET libxml-2.0)
 if(GETMEDIA_ENABLE_FFMPEG)
   pkg_check_modules(
@@ -572,7 +572,7 @@ if(GETMEDIA_ENABLE_FFMPEG)
     FILES include/getmedia/remux.h
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/getmedia)
 endif()
-set(GETMEDIA_PC_DEPENDENCIES "libcurl >= 7.85.0, libuv, libxml-2.0")
+set(GETMEDIA_PC_DEPENDENCIES "libcurl >= 7.85.0, libuv >= 1.34.0, libxml-2.0")
 if(GETMEDIA_ENABLE_FFMPEG)
   string(APPEND GETMEDIA_PC_DEPENDENCIES
          ", libavformat, libavcodec, libavutil, libswresample")
