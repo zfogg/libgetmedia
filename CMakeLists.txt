@@ -392,6 +392,9 @@ if(GETMEDIA_BUILD_TESTS)
     src/cli/format_selection.cpp
     src/media/hls/playlist.c
     src/media/dash/manifest.c
+    src/extractors/youtube_js.c
+    "${_ejs_c}"
+    $<TARGET_OBJECTS:getmedia-quickjs>
     $<TARGET_OBJECTS:getmedia-yyjson>)
   getmedia_configure_catch(libgetmedia-catch)
   target_include_directories(
@@ -399,13 +402,15 @@ if(GETMEDIA_BUILD_TESTS)
     PRIVATE
       "${PROJECT_SOURCE_DIR}/include" "${PROJECT_BINARY_DIR}/generated"
       "${PROJECT_SOURCE_DIR}/deps/recast/include"
-      "${GETMEDIA_YYJSON_SOURCE}/src")
+      "${GETMEDIA_YYJSON_SOURCE}/src" "${GETMEDIA_QUICKJS_SOURCE}")
   target_compile_definitions(libgetmedia-catch PRIVATE _CRT_SECURE_NO_WARNINGS)
   target_link_libraries(
     libgetmedia-catch
-    PRIVATE PkgConfig::GETMEDIA_CURL PkgConfig::GETMEDIA_XML)
+    PRIVATE
+      PkgConfig::GETMEDIA_CURL PkgConfig::GETMEDIA_UV PkgConfig::GETMEDIA_XML)
   if(UNIX)
     target_compile_definitions(libgetmedia-catch PRIVATE _GNU_SOURCE)
+    target_link_libraries(libgetmedia-catch PRIVATE m)
   endif()
   set_source_files_properties(
     tests/unit/recast_cleanup.c
