@@ -32,7 +32,7 @@ if(WIN32
 endif()
 set(binding_pc_requires "")
 set(binding_pc_system_libs "")
-if(GETMEDIA_ENABLE_YOUTUBE_JS AND UNIX AND go_linkage STREQUAL "static")
+if(UNIX AND go_linkage STREQUAL "static")
   set(binding_pc_system_libs "-lm")
 endif()
 set(binding_pc_requires

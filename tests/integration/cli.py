@@ -57,7 +57,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 assert "Usage:" in run("--help").stdout
 assert run("--version").returncode == 0
 assert run("--nth", "10").returncode != 0
-assert run("-f", "best", "https://example.com/a.mp4").returncode != 0
+assert run("-f", "", "https://example.com/a.mp4").returncode != 0
 with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()

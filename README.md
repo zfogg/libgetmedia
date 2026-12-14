@@ -61,9 +61,9 @@ available; `GETMEDIA_CLI_LINKAGE` can select `static` or `shared`.
 The CLI downloads supported URLs and offers familiar media-inspection options:
 
 ```sh
-getmedia URL    # download the first available format
-getmedia -F URL # list numbered formats
-getmedia -f 2 -o "video.%(ext)s" URL
+getmedia URL    # download the best available format
+getmedia -F URL # list available formats and IDs
+getmedia -f 'bestvideo+bestaudio/best' -o "video.%(ext)s" URL
 getmedia -J URL # metadata as JSON, without downloading
 getmedia -g URL # selected media URL
 ```
@@ -73,8 +73,11 @@ getmedia -g URL # selected media URL
 trusted local addresses. For HLS, DASH, and direct URLs without an extension,
 `%(ext)s` is based on the downloaded container (`mp4`, `ts`, or `bin` when
 unknown), and must appear in the filename rather than a directory. Format IDs
-are numbers from `-F`; yt-dlp's full
-format-selection expressions and output templates are not yet supported.
+are listed by `-F`. Format selection supports IDs, `best`, `bestvideo`,
+`bestaudio`, `+` for combining tracks, and `/` for fallbacks. Separate-track
+merging requires `GETMEDIA_ENABLE_FFMPEG=ON`; without it, the default is the
+best combined format. The full yt-dlp selector and template syntax is not yet
+supported.
 Use `getmedia --help` for all options. The media API is available in
 `include/getmedia/`; see [the C guide](docs/c.md) and the binding READMEs. Python bindings live in `ffi/python`; set
 `GETMEDIA_LIBRARY` to the shared library, then run `uv sync --locked` and
@@ -83,13 +86,11 @@ Use `getmedia --help` for all options. The media API is available in
 ## Supported sites
 
 Public YouTube watch, short, and embed URLs can be resolved using the YouTube
-player API and the bundled yt-dlp EJS challenge solver. Currently only
-progressive formats containing both audio and video are exposed; separate
-audio/video tracks, playlists, account-only videos, and DRM are not supported.
+player API and the bundled yt-dlp EJS challenge solver. Progressive and
+separate audio/video formats are exposed. Playlists, account-only videos, and
+DRM are not supported.
 YouTube changes its clients and player regularly, so availability can change.
-The embedded QuickJS-NG runtime and solver are enabled by default and can be
-disabled with `GETMEDIA_ENABLE_YOUTUBE_JS=OFF`; with it disabled, only directly
-available YouTube formats that do not require a challenge can be used.
+The embedded QuickJS-NG runtime and challenge solver are required parts of the build.
 
 Public PeerTube `/w/<id>` and
 `/videos/watch/<id>` URLs use the instance's public video API to discover

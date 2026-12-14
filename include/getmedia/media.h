@@ -13,15 +13,21 @@ typedef enum getmedia_format_transport {
   GETMEDIA_FORMAT_HLS = 1,
   GETMEDIA_FORMAT_DASH = 2
 } getmedia_format_transport;
+typedef enum getmedia_format_kind {
+  GETMEDIA_FORMAT_KIND_UNKNOWN = 0,
+  GETMEDIA_FORMAT_KIND_MUXED = 1,
+  GETMEDIA_FORMAT_KIND_VIDEO = 2,
+  GETMEDIA_FORMAT_KIND_AUDIO = 3
+} getmedia_format_kind;
 
 /* Extract a direct media URL or a bounded HTML page synchronously. Direct URL
  * recognition is extension-based; HTML discovery supports Open Graph video or
  * audio and ordinary video/audio/source tags. Public PeerTube watch URLs use
  * the instance's video API for metadata and direct/HLS formats, with generic
  * HTML fallback for non-PeerTube pages. Public YouTube URLs use the player API
- * and may execute player JavaScript in the embedded restricted runtime when
- * enabled. On failure *out is NULL. Context close must be serialized with this
- * call. A snapshot survives context shutdown. */
+ * and may execute player JavaScript in the embedded restricted runtime. On
+ * failure *out is NULL. Context close must be serialized with this call. A
+ * snapshot survives context shutdown. */
 GETMEDIA_EXPORT getmedia_stream_status
 getmedia_extract_url(getmedia_context *context, const char *url,
                      uint32_t timeout_ms, getmedia_media **out);
@@ -40,6 +46,22 @@ getmedia_media_format_url(const getmedia_media *media, size_t index);
  */
 GETMEDIA_EXPORT int getmedia_media_format_transport(const getmedia_media *media,
                                                     size_t index);
+/* Format metadata is borrowed from the immutable snapshot. Missing strings are
+ * NULL; unknown numeric values are zero and unknown kinds return UNKNOWN. */
+GETMEDIA_EXPORT const char *
+getmedia_media_format_id(const getmedia_media *media, size_t index);
+GETMEDIA_EXPORT const char *
+getmedia_media_format_mime_type(const getmedia_media *media, size_t index);
+GETMEDIA_EXPORT const char *
+getmedia_media_format_codecs(const getmedia_media *media, size_t index);
+GETMEDIA_EXPORT int getmedia_media_format_kind(const getmedia_media *media,
+                                               size_t index);
+GETMEDIA_EXPORT uint32_t
+getmedia_media_format_width(const getmedia_media *media, size_t index);
+GETMEDIA_EXPORT uint32_t
+getmedia_media_format_height(const getmedia_media *media, size_t index);
+GETMEDIA_EXPORT uint64_t
+getmedia_media_format_bitrate(const getmedia_media *media, size_t index);
 GETMEDIA_EXPORT void getmedia_media_release(getmedia_media *media);
 
 #ifdef __cplusplus

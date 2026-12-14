@@ -29,6 +29,10 @@ Use the supplied host callbacks rather than opening sockets directly:
   relative URLs, rejects non-HTTP schemes and credentials, deduplicates URLs,
   and caps the result at 64 formats. Destination policy is checked again when a
   format is fetched.
+- `format_detail` additionally copies an optional format ID, MIME type, codecs,
+  media kind, dimensions, and bitrate. Strings are borrowed only during the
+  call; use zero or unknown for unavailable numeric values. IDs are limited to
+  128 bytes, MIME types to 256 bytes, and codec descriptions to 1024 bytes.
 
 Host and source pointers are borrowed for the duration of the call. Do not
 retain them or invoke callbacks after returning. Only query public or explicitly
@@ -40,7 +44,7 @@ runtime. No filesystem, network, process, or native module APIs are exposed to
 the script. One worker executes at a time, with a 256 MiB engine memory limit,
 an 8 MiB script stack limit, and a cooperative 45-second interrupt deadline;
 these are in-process safeguards, not an operating-system security boundary.
-`GETMEDIA_ENABLE_YOUTUBE_JS=OFF` excludes this runtime and solver. Account
+Account
 for malformed, oversized and unrecognized responses without exposing partial
 metadata. The PeerTube extractor demonstrates the contract; the generic
 extractor demonstrates deterministic fallback.

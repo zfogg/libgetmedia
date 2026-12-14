@@ -14,7 +14,7 @@ static getmedia_hls_status parse(const char *xml, const char *id, size_t max,
   return gm_dash_parse(xml, strlen(xml), "https://example.com/a/manifest.mpd",
                        id, max, out);
 }
-int main(void) {
+int gm_test_dash_manifest(void) {
   const char *xml =
       "<MPD xmlns='urn:mpeg:dash:schema:mpd:2011' type='static'>"
       "<BaseURL>media/</BaseURL><Period><AdaptationSet>"

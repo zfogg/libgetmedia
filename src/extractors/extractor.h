@@ -3,6 +3,16 @@
 
 #include <getmedia/stream.h>
 #include <stddef.h>
+#include <stdint.h>
+
+typedef struct gm_extractor_format {
+  const char *id;
+  const char *mime_type;
+  const char *codecs;
+  int kind;
+  uint32_t width, height;
+  uint64_t bitrate;
+} gm_extractor_format;
 
 /* All callbacks run synchronously. The host owns user; returned fetch buffers
  * belong to the caller and must be freed. Text and format strings are borrowed
@@ -23,6 +33,9 @@ typedef struct gm_extractor_host {
   getmedia_stream_status (*text)(void *user, const char *value,
                                  int description);
   getmedia_stream_status (*format)(void *user, const char *url, int transport);
+  getmedia_stream_status (*format_detail)(void *user, const char *url,
+                                          int transport,
+                                          const gm_extractor_format *details);
 } gm_extractor_host;
 
 typedef struct gm_extractor {
