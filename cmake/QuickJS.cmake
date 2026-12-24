@@ -3,7 +3,6 @@ include_guard(GLOBAL)
 # Keep the pinned JavaScript engine in the shared per-configuration dependency
 # cache.
 set(GETMEDIA_QUICKJS_REVISION d7215b0ad3fc2c562e8317fd9bca058fd4863804)
-option(GETMEDIA_OFFLINE "Disallow fetching dependencies" OFF)
 find_package(Git REQUIRED)
 function(getmedia_prepare_quickjs out)
   set(root "${DEPENDENCY_CACHE_SRC_DIR}/quickjs")
@@ -11,7 +10,7 @@ function(getmedia_prepare_quickjs out)
   file(MAKE_DIRECTORY "${root}")
   file(LOCK "${root}/populate.lock" GUARD FUNCTION TIMEOUT 300)
   if(NOT EXISTS "${source}/.git")
-    if(EXISTS "${source}" OR GETMEDIA_OFFLINE)
+    if(EXISTS "${source}")
       message(
         FATAL_ERROR
           "Pinned quickjs source is unavailable or incomplete: ${source}")

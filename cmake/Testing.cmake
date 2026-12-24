@@ -1,7 +1,4 @@
-include(FetchContent)
 set(GETMEDIA_CATCH2_REVISION 2b60af89e23d28eefc081bc930831ee9d45ea58b)
-option(GETMEDIA_OFFLINE "Disallow fetching dependencies" OFF)
-set(FETCHCONTENT_FULLY_DISCONNECTED ${GETMEDIA_OFFLINE})
 set(catch_source
     "${DEPENDENCY_CACHE_SRC_DIR}/catch2/${GETMEDIA_CATCH2_REVISION}")
 string(
@@ -19,11 +16,6 @@ if(NOT EXISTS "${catch_source}/.git")
       FATAL_ERROR
         "Catch2 cache entry is incomplete: ${catch_source}. Remove that entry explicitly before retrying."
     )
-  endif()
-  if(GETMEDIA_OFFLINE)
-    message(
-      FATAL_ERROR
-        "Offline mode requires the pinned Catch2 source at ${catch_source}")
   endif()
   string(RANDOM LENGTH 16 ALPHABET 0123456789abcdef nonce)
   set(catch_temporary "${DEPENDENCY_CACHE_SRC_DIR}/catch2/.populate-${nonce}")

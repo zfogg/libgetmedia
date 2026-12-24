@@ -159,8 +159,7 @@ Downloaded dependencies and their build products live under
 `.cmake-cache/<BuildType>/{src,build}/<platform>`; Docker and WSL insert their
 distribution before the build type. The platform includes the target OS,
 architecture and compiler, with separate sanitizer and musl variants.
-Catch2 is pinned and its source checkout is validated before reuse. Set
-`GETMEDIA_OFFLINE=ON` when the required source is already cached. `make
+Pinned dependencies are fetched when missing and validated before reuse. `make
 clean` removes the selected build directory and keeps the cache; `make
 clean-deps` explicitly removes the entire dependency cache. Compiler caching
 uses the shared cmake-utils launcher, preferring sccache to ccache.
