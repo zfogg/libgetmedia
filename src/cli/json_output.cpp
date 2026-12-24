@@ -33,7 +33,7 @@ struct json_media {
   std::string url;
   std::optional<std::string> title;
   std::optional<std::string> description;
-  std::vector<json_format> formats;
+  std::optional<std::vector<json_format>> formats;
 };
 
 template <>
@@ -67,7 +67,10 @@ inline constexpr auto yyjson::annotations<json_media> = yyjson::annotate(
     yyjson::field("title", yyjson::description("Media title, when available.")),
     yyjson::field("description",
                   yyjson::description("Media description, when available.")),
-    yyjson::field("formats", yyjson::min_items(1), yyjson::max_items(64)));
+    yyjson::field(
+        "formats", yyjson::min_items(1), yyjson::max_items(64),
+        yyjson::description(
+            "Available formats; omitted for metadata-only API results.")));
 
 static std::optional<std::string> optional_text(const char *value) {
   return value && *value ? std::optional<std::string>(value) : std::nullopt;
@@ -79,7 +82,8 @@ std::string cli_media_json(const getmedia_media *media,
   result.url = getmedia_media_source_url(media);
   result.title = optional_text(getmedia_media_title(media));
   result.description = optional_text(getmedia_media_description(media));
-  result.formats.reserve(formats.size());
+  result.formats.emplace();
+  result.formats->reserve(formats.size());
   for (size_t i = 0; i < formats.size(); ++i) {
     const auto &format = formats[i];
     json_format item;
@@ -96,8 +100,17 @@ std::string cli_media_json(const getmedia_media *media,
       item.height = format.height;
     if (format.bitrate)
       item.bitrate = format.bitrate;
-    result.formats.push_back(std::move(item));
+    result.formats->push_back(std::move(item));
   }
+  return yyjson::write(result, yyjson::WriteFlag::PrettyTwoSpaces,
+                       yyjson::emit_defaults);
+}
+
+std::string cli_youtube_metadata_json(const youtube_metadata &metadata) {
+  json_media result;
+  result.url = metadata.url;
+  result.title = metadata.title;
+  result.description = metadata.description;
   return yyjson::write(result, yyjson::WriteFlag::PrettyTwoSpaces,
                        yyjson::emit_defaults);
 }

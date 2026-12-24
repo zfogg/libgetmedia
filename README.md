@@ -15,7 +15,7 @@ pkg-config, libcurl 7.85 or later, libuv 1.34 or later, libxml2, Python 3, Cargo
 Raplace host tool, and dprint. The HTTP and media APIs are always built. Windows Clang requires a
 Windows SDK and MSVC-compatible runtime; run from an environment where those
 tools are available. `make setup` validates required tools and uses repository-
-local hooks. Its PowerShell equivalent is `scripts/install-deps.ps1`; use
+local hooks. The Linux CLI also requires libsecret and OpenSSL development packages. Its PowerShell equivalent is `scripts/install-deps.ps1`; use
 `-NoHooks` when hooks must not be installed.
 
 The C build also builds [Recast](https://github.com/zfogg/recast) from the
@@ -104,23 +104,28 @@ DRM are not supported.
 YouTube changes its clients and player regularly, so availability can change.
 The embedded QuickJS-NG runtime and challenge solver are required parts of the build.
 
-For authenticated metadata, the optional Python 3.11+ helper uses your own
-Google Cloud OAuth client and the YouTube Data API v3:
+For authenticated YouTube metadata, use your own Google Cloud OAuth client and
+YouTube Data API v3 credentials:
 
 ```sh
-python src/cli/youtube_oauth.py --oauth-client /path/to/client.json 'https://www.youtube.com/watch?v=VIDEO_ID'
+getmedia --oauth-client /path/to/client.json --json 'https://www.youtube.com/watch?v=VIDEO_ID'
+getmedia --oauth-client /path/to/client.json --oauth-forget
 ```
 
-After installation, the helper is available as `getmedia-youtube-oauth.py` in
-the install `bin` directory.
+Enable the YouTube Data API v3 in your project, create a desktop OAuth client,
+and download its JSON file. Web clients also work with a registered
+`http://localhost:PORT/path` redirect. If the app is in testing mode, add your
+Google account as a test user. The first run opens a browser for read-only
+consent. Later runs automatically refresh the access token using your saved
+refresh token. `--oauth-forget` removes that locally stored token.
 
-Enable the YouTube Data API v3 in your Google Cloud project, create an OAuth
-desktop client, and download its JSON file. Web clients are also supported when
-their registered redirect URI uses `http://localhost:PORT`. If your OAuth app
-is in testing mode, add the Google account to its test users. The helper opens a
-browser for read-only authorization, keeps the token in memory, and prints the
-API's video metadata. The Data API does not return media download URLs; this
-helper does not download videos. Keep your client JSON and tokens private.
+Refresh tokens use Windows Credential Manager, macOS Keychain, or the Linux
+Secret Service. If secure storage is locked or unavailable without interaction,
+the CLI warns and keeps the authorization for the current session only; it does
+not request a storage password. Google may request consent again if access is
+revoked or expires. Keep your client JSON private. The Data API returns metadata,
+not media download URLs, so authenticated downloads are not supported. Metadata
+JSON omits `formats` when no formats are available.
 
 Public PeerTube `/w/<id>` and
 `/videos/watch/<id>` URLs use the instance's public video API to discover

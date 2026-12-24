@@ -1,5 +1,6 @@
 #include "format_selection.h"
 #include "json_output.h"
+#include "youtube_oauth.h"
 #include <getmedia/download.h>
 #ifdef GETMEDIA_CLI_FFMPEG
 #include <getmedia/remux.h>
@@ -31,6 +32,10 @@ static void help() {
       "supported\n"
       "  -j, --json               Print metadata as JSON; do not download\n"
       "  -J, --json-schema        Print the JSON output schema\n"
+      "  --oauth-client FILE      Use your Google OAuth client for YouTube "
+      "metadata\n"
+      "  --oauth-forget           Remove the locally stored OAuth refresh "
+      "token\n"
       "  -g, --get-url            Print the selected media URL\n"
       "  --skip-download          Extract metadata without downloading\n"
       "  --allow-private-network  Allow trusted local/private destinations\n"
@@ -118,7 +123,9 @@ static void remove_temporary(const std::string &path) {
 
 int main(int argc, char **argv) {
   bool list = false, json = false, get_url = false, skip = false,
-       private_network = false, force = false;
+       private_network = false, force = false, oauth_forget = false,
+       selection_set = false, output_set = false;
+  std::string oauth_client;
   std::string output = "%(title)s.%(ext)s";
 #ifdef GETMEDIA_CLI_FFMPEG
   std::string selected = "bestvideo+bestaudio/best";
@@ -163,15 +170,25 @@ int main(int argc, char **argv) {
       private_network = true;
     else if (arg == "--force-overwrites")
       force = true;
-    else if (arg == "-o" || arg == "--output" || arg == "-f" ||
-             arg == "--format") {
+    else if (arg == "--oauth-forget")
+      oauth_forget = true;
+    else if (arg == "--oauth-client") {
+      if (++i == argc || !*argv[i]) {
+        std::fputs("ERROR: --oauth-client requires a file path\n", stderr);
+        return 2;
+      }
+      oauth_client = argv[i];
+    } else if (arg == "-o" || arg == "--output" || arg == "-f" ||
+               arg == "--format") {
       if (++i == argc) {
         std::fprintf(stderr, "ERROR: %s requires an argument\n", argv[i - 1]);
         return 2;
       }
-      if (arg == "-o" || arg == "--output")
+      if (arg == "-o" || arg == "--output") {
         output = argv[i];
-      else {
+        output_set = true;
+      } else {
+        selection_set = true;
         selected = argv[i];
         if (selected.empty()) {
           std::fputs("ERROR: format selector must not be empty\n", stderr);
@@ -189,6 +206,39 @@ int main(int argc, char **argv) {
                "--list-formats or --get-url\n",
                stderr);
     return 2;
+  }
+  if (oauth_forget) {
+    if (oauth_client.empty() || !urls.empty() || list || json || get_url ||
+        skip || selection_set || output_set || force || private_network) {
+      std::fputs("ERROR: --oauth-forget requires only --oauth-client FILE\n",
+                 stderr);
+      return 2;
+    }
+    try {
+      youtube_oauth_forget(oauth_client);
+      std::puts("Removed any locally stored OAuth refresh token.");
+      return 0;
+    } catch (const std::exception &error) {
+      std::fprintf(stderr, "ERROR: %s\n", error.what());
+      return 1;
+    }
+  }
+  if (!oauth_client.empty()) {
+    if (urls.size() != 1 || list || get_url || selection_set || output_set ||
+        force || private_network) {
+      std::fputs("ERROR: --oauth-client accepts one YouTube URL and returns "
+                 "metadata only\n",
+                 stderr);
+      return 2;
+    }
+    try {
+      auto metadata = youtube_oauth_metadata(oauth_client, urls.front());
+      std::puts(cli_youtube_metadata_json(metadata).c_str());
+      return 0;
+    } catch (const std::exception &error) {
+      std::fprintf(stderr, "ERROR: %s\n", error.what());
+      return 1;
+    }
   }
   if (urls.empty()) {
     help();

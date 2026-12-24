@@ -154,7 +154,7 @@ jobs:
         shell: bash
         run: |
           sudo apt-get update
-          sudo apt-get install -y llvm-20-dev libclang-20-dev libcurl4-openssl-dev libuv1-dev libxml2-dev libavformat-dev libavcodec-dev libavutil-dev libswresample-dev ffmpeg pkg-config mold
+          sudo apt-get install -y llvm-20-dev libclang-20-dev libcurl4-openssl-dev libuv1-dev libxml2-dev libsecret-1-dev libssl-dev libavformat-dev libavcodec-dev libavutil-dev libswresample-dev ffmpeg pkg-config mold
           echo 'RECAST_LLVM_DEV_ROOT=/usr/lib/llvm-20' >> "$GITHUB_ENV"
       - name: Install media dependencies on Windows
         if: runner.os == 'Windows'
@@ -232,7 +232,7 @@ jobs:
       - name: Install LLVM and pinned CMake
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang lld llvm llvm-20-dev libclang-20-dev pkg-config libcurl4-openssl-dev libuv1-dev libxml2-dev
+          sudo apt-get install -y clang lld llvm llvm-20-dev libclang-20-dev pkg-config libcurl4-openssl-dev libuv1-dev libxml2-dev libsecret-1-dev libssl-dev
           echo 'RECAST_LLVM_DEV_ROOT=/usr/lib/llvm-20' >> "$GITHUB_ENV"
           python scripts/install-ci-tools.py
       - run: python scripts/coverage.py

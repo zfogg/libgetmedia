@@ -365,8 +365,16 @@ if(GETMEDIA_BUILD_CLI)
         "Initialize the cpp-yyjson submodule: git submodule update --init deps/cpp-yyjson"
     )
   endif()
-  add_executable(libgetmedia src/cli/main.cpp src/cli/format_selection.cpp
-                 src/cli/json_output.cpp $<TARGET_OBJECTS:getmedia-yyjson>)
+  add_executable(
+    libgetmedia
+    src/cli/main.cpp
+    src/cli/format_selection.cpp
+    src/cli/json_output.cpp
+    src/cli/youtube_oauth.cpp
+    src/cli/oauth_crypto.cpp
+    src/cli/oauth_loopback.cpp
+    src/cli/oauth_store.cpp
+    $<TARGET_OBJECTS:getmedia-yyjson>)
   getmedia_configure_target(libgetmedia)
   target_compile_features(libgetmedia PRIVATE cxx_std_20)
   target_compile_definitions(libgetmedia PRIVATE CPPYYJSON_USE_BUNDLED_YYJSON=0)
@@ -381,15 +389,27 @@ if(GETMEDIA_BUILD_CLI)
     PROPERTIES OUTPUT_NAME "${GETMEDIA_CLI_NAME}")
   target_link_libraries(
     libgetmedia
-    PRIVATE ${cli_library} PkgConfig::GETMEDIA_UV)
+    PRIVATE ${cli_library} PkgConfig::GETMEDIA_UV PkgConfig::GETMEDIA_CURL)
+  if(WIN32)
+    set(getmedia_oauth_platform_libraries bcrypt advapi32 ws2_32 shell32)
+  elseif(APPLE)
+    find_library(GETMEDIA_SECURITY_FRAMEWORK Security REQUIRED)
+    find_library(GETMEDIA_COREFOUNDATION_FRAMEWORK CoreFoundation REQUIRED)
+    set(getmedia_oauth_platform_libraries "${GETMEDIA_SECURITY_FRAMEWORK}"
+        "${GETMEDIA_COREFOUNDATION_FRAMEWORK}")
+  else()
+    find_package(OpenSSL REQUIRED COMPONENTS Crypto)
+    pkg_check_modules(GETMEDIA_SECRET REQUIRED IMPORTED_TARGET libsecret-1)
+    set(getmedia_oauth_platform_libraries OpenSSL::Crypto
+        PkgConfig::GETMEDIA_SECRET)
+  endif()
+  target_link_libraries(
+    libgetmedia
+    PRIVATE ${getmedia_oauth_platform_libraries})
   if(GETMEDIA_ENABLE_FFMPEG)
     target_compile_definitions(libgetmedia PRIVATE GETMEDIA_CLI_FFMPEG=1)
   endif()
   install(TARGETS libgetmedia RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-  install(
-    PROGRAMS src/cli/youtube_oauth.py
-    DESTINATION ${CMAKE_INSTALL_BINDIR}
-    RENAME getmedia-youtube-oauth.py)
   install(
     FILES "${PROJECT_SOURCE_DIR}/deps/cpp-yyjson/LICENSE"
     DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/libgetmedia"
@@ -403,12 +423,6 @@ endif()
 if(GETMEDIA_BUILD_TESTS)
   enable_testing()
   find_package(Python3 3.11 REQUIRED COMPONENTS Interpreter)
-  add_test(
-    NAME youtube-oauth
-    COMMAND
-      "${Python3_EXECUTABLE}"
-      "${PROJECT_SOURCE_DIR}/tests/integration/youtube_oauth.py")
-  set_tests_properties(youtube-oauth PROPERTIES TIMEOUT 30)
 endif()
 if(GETMEDIA_BUILD_TESTS)
   include(cmake/Testing.cmake)
@@ -442,6 +456,16 @@ if(GETMEDIA_BUILD_TESTS)
     libgetmedia-catch
     PRIVATE
       PkgConfig::GETMEDIA_CURL PkgConfig::GETMEDIA_UV PkgConfig::GETMEDIA_XML)
+  if(GETMEDIA_BUILD_CLI)
+    target_sources(
+      libgetmedia-catch
+      PRIVATE
+        tests/unit/oauth.cpp src/cli/oauth_crypto.cpp src/cli/oauth_loopback.cpp
+        src/cli/oauth_store.cpp)
+    target_link_libraries(
+      libgetmedia-catch
+      PRIVATE ${getmedia_oauth_platform_libraries})
+  endif()
   if(UNIX)
     target_compile_definitions(libgetmedia-catch PRIVATE _GNU_SOURCE)
     target_link_libraries(libgetmedia-catch PRIVATE m)

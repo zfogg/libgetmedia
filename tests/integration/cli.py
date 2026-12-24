@@ -63,6 +63,17 @@ assert "--json" in run("--help").stdout
 assert "--json-schema" in run("--help").stdout
 assert run("--dump-single-json", "https://example.com/a.mp4").returncode != 0
 assert run("--dump-json-schema").returncode != 0
+assert run("--oauth-client").returncode != 0
+assert run("--oauth-forget").returncode != 0
+assert (
+    run(
+        "--oauth-client",
+        "missing.json",
+        "-F",
+        "https://youtube.com/watch?v=abcdefghijk",
+    ).returncode
+    != 0
+)
 assert run("--nth", "10").returncode != 0
 assert run("-f", "", "https://example.com/a.mp4").returncode != 0
 assert run("-j", "-g", "https://example.com/a.mp4").returncode != 0
@@ -114,6 +125,10 @@ def conforms(value, spec):
         )
     return True
 
+
+assert conforms(
+    {"url": "https://www.youtube.com/watch?v=abcdefghijk", "title": "Private"}, schema
+)
 
 with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
     thread = threading.Thread(target=server.serve_forever, daemon=True)
