@@ -6,5 +6,6 @@
 #endif
 int main(void) {
   const char *version = getmedia_version();
-  return !version || !*version;
+  return !version || !*version || getmedia_media_is_playlist(NULL) ||
+         getmedia_media_entry_count(NULL) || getmedia_media_entry_url(NULL, 0);
 }

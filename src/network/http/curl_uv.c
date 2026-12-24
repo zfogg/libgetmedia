@@ -465,7 +465,10 @@ static int http_get(gm_http *http, const char *url, long timeout_ms, int ranged,
     static const char *const headers[] = {
         "Content-Type: application/json", "Origin: https://www.youtube.com",
         "X-YouTube-Client-Name: 7", "X-YouTube-Client-Version: 5.20260707"};
-    for (size_t i = 0; i < sizeof(headers) / sizeof(headers[0]); ++i) {
+    size_t header_count = strstr(url, "/youtubei/v1/browse?")
+                              ? 2
+                              : sizeof(headers) / sizeof(headers[0]);
+    for (size_t i = 0; i < header_count; ++i) {
       struct curl_slist *next = curl_slist_append(request->headers, headers[i]);
       if (!next)
         goto fail;

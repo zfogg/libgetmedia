@@ -278,6 +278,9 @@ if(GETMEDIA_BUILD_SHARED)
     getmedia_media_source_url
     getmedia_media_title
     getmedia_media_description
+    getmedia_media_is_playlist
+    getmedia_media_entry_count
+    getmedia_media_entry_url
     getmedia_media_format_count
     getmedia_media_format_url
     getmedia_media_format_transport
@@ -428,13 +431,14 @@ if(GETMEDIA_BUILD_TESTS)
   include(cmake/Testing.cmake)
   add_executable(
     libgetmedia-catch
-    tests/unit/tests.cpp
-    tests/unit/test.c
-    tests/unit/hls_playlist.c
-    tests/unit/dash_manifest.c
+    tests/unit/version.cpp
+    tests/unit/recast_cleanup.cpp
+    tests/unit/hls_playlist.cpp
+    tests/unit/dash_manifest.cpp
     tests/unit/recast_cleanup.c
-    tests/unit/youtube.c
-    tests/unit/youtube_js.c
+    tests/unit/youtube.cpp
+    tests/unit/youtube_playlist.cpp
+    tests/unit/youtube_js.cpp
     tests/unit/youtube_subject.c
     tests/unit/format_selection.cpp
     src/cli/format_selection.cpp
@@ -451,7 +455,6 @@ if(GETMEDIA_BUILD_TESTS)
       "${PROJECT_SOURCE_DIR}/include" "${PROJECT_BINARY_DIR}/generated"
       "${PROJECT_SOURCE_DIR}/deps/recast/include"
       "${GETMEDIA_YYJSON_SOURCE}/src" "${GETMEDIA_QUICKJS_SOURCE}")
-  target_compile_definitions(libgetmedia-catch PRIVATE _CRT_SECURE_NO_WARNINGS)
   target_link_libraries(
     libgetmedia-catch
     PRIVATE
@@ -478,9 +481,10 @@ if(GETMEDIA_BUILD_TESTS)
   )
   recast_targets(libgetmedia-catch)
   catch_discover_tests(libgetmedia-catch DISCOVERY_MODE PRE_TEST)
-  add_executable(getmedia-http-test tests/integration/http_transport.c
+  add_executable(getmedia-http-test tests/integration/http_transport.cpp
                  src/network/http/curl_uv.c)
   getmedia_configure_target(getmedia-http-test)
+  getmedia_link_catch(getmedia-http-test)
   target_link_libraries(
     getmedia-http-test
     PRIVATE PkgConfig::GETMEDIA_CURL PkgConfig::GETMEDIA_UV)
@@ -494,9 +498,10 @@ if(GETMEDIA_BUILD_TESTS)
       "${PROJECT_SOURCE_DIR}/tests/integration/http_transport.py"
       "$<TARGET_FILE:getmedia-http-test>")
   set_tests_properties(http-transport PROPERTIES TIMEOUT 30)
-  add_executable(getmedia-runtime-test tests/integration/managed_runtime.c
+  add_executable(getmedia-runtime-test tests/integration/managed_runtime.cpp
                  src/runtime/runtime.c src/network/http/curl_uv.c)
   getmedia_configure_target(getmedia-runtime-test)
+  getmedia_link_catch(getmedia-runtime-test)
   target_link_libraries(
     getmedia-runtime-test
     PRIVATE PkgConfig::GETMEDIA_CURL PkgConfig::GETMEDIA_UV)
@@ -512,13 +517,14 @@ if(GETMEDIA_BUILD_TESTS)
   set_tests_properties(managed-runtime PROPERTIES TIMEOUT 30)
   add_executable(
     getmedia-hls-download-test
-    tests/integration/hls_download.c
+    tests/integration/hls_download.cpp
     src/media/hls/playlist.c
     src/media/hls/download.c
     src/media/dash/manifest.c
     src/runtime/runtime.c
     src/network/http/curl_uv.c)
   getmedia_configure_target(getmedia-hls-download-test)
+  getmedia_link_catch(getmedia-hls-download-test)
   target_link_libraries(
     getmedia-hls-download-test
     PRIVATE
@@ -533,8 +539,10 @@ if(GETMEDIA_BUILD_TESTS)
       "${PROJECT_SOURCE_DIR}/tests/integration/http_transport.py"
       "$<TARGET_FILE:getmedia-hls-download-test>")
   set_tests_properties(hls-download PROPERTIES TIMEOUT 30)
-  add_executable(getmedia-public-stream-test tests/integration/public_stream.c)
+  add_executable(
+    getmedia-public-stream-test tests/integration/public_stream.cpp)
   getmedia_configure_target(getmedia-public-stream-test)
+  getmedia_link_catch(getmedia-public-stream-test)
   target_link_libraries(getmedia-public-stream-test PRIVATE ${default_library})
   add_test(
     NAME public-stream
@@ -543,8 +551,9 @@ if(GETMEDIA_BUILD_TESTS)
       "${PROJECT_SOURCE_DIR}/tests/integration/http_transport.py"
       "$<TARGET_FILE:getmedia-public-stream-test>")
   set_tests_properties(public-stream PROPERTIES TIMEOUT 30)
-  add_executable(getmedia-download-test tests/integration/download.c)
+  add_executable(getmedia-download-test tests/integration/download.cpp)
   getmedia_configure_target(getmedia-download-test)
+  getmedia_link_catch(getmedia-download-test)
   target_link_libraries(getmedia-download-test PRIVATE ${default_library})
   add_test(
     NAME download-file
@@ -557,8 +566,9 @@ if(GETMEDIA_BUILD_TESTS)
     find_program(GETMEDIA_FFMPEG_EXECUTABLE NAMES ffmpeg)
     find_program(GETMEDIA_FFPROBE_EXECUTABLE NAMES ffprobe)
     if(GETMEDIA_FFMPEG_EXECUTABLE AND GETMEDIA_FFPROBE_EXECUTABLE)
-      add_executable(getmedia-remux-test tests/integration/remux.c)
+      add_executable(getmedia-remux-test tests/integration/remux.cpp)
       getmedia_configure_target(getmedia-remux-test)
+      getmedia_link_catch(getmedia-remux-test)
       target_link_libraries(getmedia-remux-test PRIVATE ${default_library})
       add_test(
         NAME remux-file

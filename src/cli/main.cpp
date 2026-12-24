@@ -132,7 +132,7 @@ int main(int argc, char **argv) {
 #else
   std::string selected = "best";
 #endif
-  std::vector<const char *> urls;
+  std::vector<std::string> urls;
   for (int i = 1; i < argc; ++i) {
     std::string_view arg(argv[i]);
     if (arg == "--") {
@@ -256,7 +256,9 @@ int main(int argc, char **argv) {
   std::unique_ptr<getmedia_context, decltype(&getmedia_context_close)> context(
       raw, getmedia_context_close);
   int result = 0;
-  for (const char *url : urls) {
+  for (size_t url_index = 0; url_index < urls.size(); ++url_index) {
+    const std::string current_url = urls[url_index];
+    const char *url = current_url.c_str();
     getmedia_media *snapshot = nullptr;
     status = getmedia_extract_url(context.get(), url, 30000, &snapshot);
     if (status != GETMEDIA_STREAM_OK) {
@@ -267,6 +269,21 @@ int main(int argc, char **argv) {
     }
     std::unique_ptr<getmedia_media, decltype(&getmedia_media_release)> media(
         snapshot, getmedia_media_release);
+    if (getmedia_media_is_playlist(media.get())) {
+      size_t entries = getmedia_media_entry_count(media.get());
+      std::fprintf(stderr, "[playlist] %s: %zu entries\n",
+                   getmedia_media_title(media.get())
+                       ? getmedia_media_title(media.get())
+                       : url,
+                   entries);
+      std::vector<std::string> playlist_urls;
+      playlist_urls.reserve(entries);
+      for (size_t i = 0; i < entries; ++i)
+        playlist_urls.emplace_back(getmedia_media_entry_url(media.get(), i));
+      urls.insert(urls.begin() + static_cast<std::ptrdiff_t>(url_index + 1),
+                  playlist_urls.begin(), playlist_urls.end());
+      continue;
+    }
     size_t count = getmedia_media_format_count(media.get());
     std::vector<cli_format> formats;
     formats.reserve(count);

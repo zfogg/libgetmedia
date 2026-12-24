@@ -3,6 +3,7 @@
 
 import json
 from pathlib import Path
+import os
 import subprocess
 import sys
 import tempfile
@@ -31,7 +32,7 @@ with tempfile.TemporaryDirectory(prefix="getmedia-remux-") as directory:
             "-f",
             "lavfi",
             "-i",
-            "sine=frequency=440:sample_rate=8000",
+            "anullsrc=r=8000:cl=mono",
             "-t",
             "1",
             "-c:v",
@@ -64,15 +65,16 @@ with tempfile.TemporaryDirectory(prefix="getmedia-remux-") as directory:
             timeout=20,
         )
     subprocess.run(
-        [
-            sys.argv[1],
-            str(source),
-            str(output),
-            str(blocked),
-            str(video),
-            str(audio),
-            str(converted),
-        ],
+        [sys.argv[1]],
+        env={
+            **os.environ,
+            "GETMEDIA_TEST_ARGUMENT_1": str(source),
+            "GETMEDIA_TEST_ARGUMENT_2": str(output),
+            "GETMEDIA_TEST_ARGUMENT_3": str(blocked),
+            "GETMEDIA_TEST_ARGUMENT_4": str(video),
+            "GETMEDIA_TEST_ARGUMENT_5": str(audio),
+            "GETMEDIA_TEST_ARGUMENT_6": str(converted),
+        },
         check=True,
         timeout=20,
     )

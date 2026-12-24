@@ -97,10 +97,11 @@ Use `getmedia --help` for all options. The media API is available in
 
 ## Supported sites
 
-Public YouTube watch, short, and embed URLs can be resolved using the YouTube
+Public YouTube and YouTube Music watch, short, embed, and playlist URLs can be resolved using the YouTube
 player API and the bundled yt-dlp EJS challenge solver. Progressive and
-separate audio/video formats are exposed. Playlists, account-only videos, and
-DRM are not supported.
+separate audio/video formats are exposed. Playlists are processed in order, and
+`--json` emits a document for each entry. Account-only videos and DRM are not
+supported.
 YouTube changes its clients and player regularly, so availability can change.
 The embedded QuickJS-NG runtime and challenge solver are required parts of the build.
 

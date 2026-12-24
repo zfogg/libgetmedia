@@ -35,6 +35,8 @@ typedef struct gm_extractor_host {
   getmedia_stream_status (*format_detail)(void *user, const char *url,
                                           int transport,
                                           const gm_extractor_format *details);
+  /* NULL starts a playlist; subsequent calls append borrowed entry URLs. */
+  getmedia_stream_status (*playlist_entry)(void *user, const char *url);
 } gm_extractor_host;
 
 typedef struct gm_extractor {

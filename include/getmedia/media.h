@@ -43,6 +43,15 @@ GETMEDIA_API const char *getmedia_media_title(const getmedia_media *media);
 GETMEDIA_API const char *
 getmedia_media_description(const getmedia_media *media);
 
+/* A playlist snapshot owns its ordered entry URLs, including repeated entries.
+ * Extract each entry separately. Empty playlists have zero entries. */
+GETMEDIA_API int getmedia_media_is_playlist(const getmedia_media *media);
+
+GETMEDIA_API size_t getmedia_media_entry_count(const getmedia_media *media);
+
+GETMEDIA_API const char *getmedia_media_entry_url(const getmedia_media *media,
+                                                  size_t index);
+
 GETMEDIA_API size_t getmedia_media_format_count(const getmedia_media *media);
 
 GETMEDIA_API const char *getmedia_media_format_url(const getmedia_media *media,
