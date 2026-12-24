@@ -527,17 +527,28 @@ playlist_nodes(yyjson_val *node, playlist_walk *walk, unsigned depth) {
       return GETMEDIA_STREAM_OK;
     }
     yyjson_val *continuation = yyjson_obj_get(node, "continuationItemRenderer");
+    int view_model = 0;
+    if (!continuation) {
+      continuation = yyjson_obj_get(node, "continuationItemViewModel");
+      view_model = continuation != NULL;
+    }
     if (continuation) {
       yyjson_val *endpoint =
-          yyjson_obj_get(continuation, "continuationEndpoint");
+          yyjson_obj_get(continuation, view_model ? "continuationCommand"
+                                                  : "continuationEndpoint");
+      if (view_model)
+        endpoint = yyjson_obj_get(endpoint, "innertubeCommand");
       yyjson_val *command = yyjson_obj_get(endpoint, "continuationCommand");
       const char *token = safe_string(yyjson_obj_get(command, "token"));
-      if (token && strlen(token) <= 8192 && !walk->continuation) {
-        walk->continuation = malloc(strlen(token) + 1);
-        if (!walk->continuation)
-          return GETMEDIA_STREAM_INTERNAL_ERROR;
-        memcpy(walk->continuation, token, strlen(token) + 1);
-      }
+      if (!token || !*token || walk->continuation)
+        return GETMEDIA_STREAM_UNSUPPORTED;
+      size_t length = strlen(token);
+      if (length > 8192)
+        return GETMEDIA_STREAM_LIMIT_EXCEEDED;
+      walk->continuation = malloc(length + 1);
+      if (!walk->continuation)
+        return GETMEDIA_STREAM_INTERNAL_ERROR;
+      memcpy(walk->continuation, token, length + 1);
       return GETMEDIA_STREAM_OK;
     }
     yyjson_obj_iter iter = yyjson_obj_iter_with(node);
@@ -591,6 +602,29 @@ static char *playlist_request(const char *token, const char *version) {
   return body;
 }
 
+/* Restrict traversal to playlist entries, not adjacent recommendation shelves.
+ */
+static yyjson_val *playlist_contents(yyjson_val *root) {
+  yyjson_val *contents = yyjson_obj_get(root, "contents");
+  yyjson_val *browse =
+      yyjson_obj_get(contents, "twoColumnBrowseResultsRenderer");
+  yyjson_val *tabs = yyjson_obj_get(browse, "tabs");
+  size_t i, count;
+  yyjson_val *tab;
+  yyjson_arr_foreach(tabs, i, count, tab) {
+    yyjson_val *renderer = yyjson_obj_get(tab, "tabRenderer");
+    if (!yyjson_is_true(yyjson_obj_get(renderer, "selected")))
+      continue;
+    yyjson_val *content = yyjson_obj_get(renderer, "content");
+    yyjson_val *sections = yyjson_obj_get(
+        yyjson_obj_get(content, "sectionListRenderer"), "contents");
+    yyjson_val *section = yyjson_arr_get(sections, 0);
+    return yyjson_obj_get(yyjson_obj_get(section, "itemSectionRenderer"),
+                          "contents");
+  }
+  return NULL;
+}
+
 static getmedia_stream_status youtube_playlist(const gm_extractor_host *host,
                                                const char *id) {
   if (!host->playlist_entry || !host->fetch_limited)
@@ -616,7 +650,7 @@ static getmedia_stream_status youtube_playlist(const gm_extractor_host *host,
   yyjson_val *metadata = yyjson_obj_get(root, "metadata");
   const char *title = safe_string(yyjson_obj_get(
       yyjson_obj_get(metadata, "playlistMetadataRenderer"), "title"));
-  yyjson_val *contents = yyjson_obj_get(root, "contents");
+  yyjson_val *contents = playlist_contents(root);
   if (!title || !contents) {
     status = GETMEDIA_STREAM_UNSUPPORTED;
     goto done;
