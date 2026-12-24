@@ -29,9 +29,18 @@ configure_file(
   "${_docs_root}/docs/docs-native.pc.in"
   "${_docs_native}/pkgconfig/libgetmedia.pc"
   @ONLY)
+set(_docs_pkgconfig "${_docs_native}/pkgconfig")
+if(DEFINED ENV{PKG_CONFIG_PATH} AND NOT "$ENV{PKG_CONFIG_PATH}" STREQUAL "")
+  if(CMAKE_HOST_WIN32)
+    string(APPEND _docs_pkgconfig ";$ENV{PKG_CONFIG_PATH}")
+    string(REPLACE ";" "$<SEMICOLON>" _docs_pkgconfig "${_docs_pkgconfig}")
+  else()
+    string(APPEND _docs_pkgconfig ":$ENV{PKG_CONFIG_PATH}")
+  endif()
+endif()
 set(_docs_environment
     "GETMEDIA_LIB_DIR=${_docs_native}"
-    "PKG_CONFIG_PATH=${_docs_native}/pkgconfig"
+    "PKG_CONFIG_PATH=${_docs_pkgconfig}"
     "GOMODCACHE=${DEPENDENCY_CACHE_SRC_DIR}/go-modules"
     "GOCACHE=${DEPENDENCY_CACHE_BUILD_DIR}/go"
     "CARGO_TARGET_DIR=${DEPENDENCY_CACHE_BUILD_DIR}/docs-rust"
@@ -53,6 +62,7 @@ set(_docs_command
     "${_docs_root}/scripts/docs.py")
 set(_docs_native_args
     -DCMAKE_BUILD_TYPE=Debug
+    "-DDEPENDENCY_CACHE_ROOT=${DEPENDENCY_CACHE_ROOT}"
     -DCMAKE_C_COMPILER=clang
     -DCMAKE_CXX_COMPILER=clang++
     -DGETMEDIA_BUILD_SHARED=OFF

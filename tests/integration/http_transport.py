@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
 """Exercise curl's socket/timer integration against a local HTTP server."""
 
+import faulthandler
 import http.server
+
+from local_http import LocalHTTPServer
 import os
 import subprocess
 import sys
 import threading
 import time
 
+
+faulthandler.dump_traceback_later(20, repeat=True)
 
 second_started = threading.Event()
 live_lock = threading.Lock()
@@ -17,6 +22,23 @@ stale_requests = 0
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        length = int(self.headers.get("Content-Length", "0"))
+        body = self.rfile.read(length)
+        if (
+            self.path != "/player"
+            or body != b'{"videoId":"fixture"}'
+            or self.headers.get("X-Goog-Visitor-Id") != "visitor-123"
+            or self.headers.get("Content-Type") != "application/json"
+        ):
+            self.send_error(400)
+            return
+        body = b"player response"
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_GET(self):
         global live_requests, gap_requests, stale_requests
         if self.path.startswith("/validated-"):
@@ -82,6 +104,29 @@ class Handler(http.server.BaseHTTPRequestHandler):
             body = b"second-"
         elif self.path == "/hls/video/02":
             body = b"third"
+        elif self.path in (
+            "/api/v1/videos/12345678-1234-1234-1234-123456789abc",
+            "/api/v1/videos/23456789ABCDEFGHJKLMNP",
+        ):
+            body = (
+                b'{"uuid":"12345678-1234-1234-1234-123456789abc",'
+                b'"name":"PeerTube \\u2603", "description":"A video",'
+                b'"files":[{"fileUrl":"/movie.mp4"},{"fileUrl":"/movie.mp4"},'
+                b'{"fileUrl":"file:///secret"}],'
+                b'"streamingPlaylists":[{"type":1,"playlistUrl":"/hls/list"},'
+                b'{"type":2,"playlistUrl":"/unknown"}]}'
+            )
+        elif self.path == "/api/v1/videos/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa":
+            self.send_error(404)
+            return
+        elif self.path == "/api/v1/videos/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb":
+            body = b'{"uuid":"not-a-uuid","name":"Not PeerTube","files":[]}'
+        elif self.path == "/w/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb":
+            body = b"<html><title>Malformed API fallback</title><video src='/movie.mp4'></video></html>"
+        elif self.path == "/w/gggggggg-gggg-gggg-gggg-gggggggggggg":
+            body = b"<html><title>Non-PeerTube path</title><video src='/movie.mp4'></video></html>"
+        elif self.path == "/w/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa":
+            body = b"<html><title>Fallback page</title><video src='/movie.mp4'></video></html>"
         elif self.path == "/page":
             body = (
                 b"<!doctype html><html><head><title>Fallback</title>"
@@ -185,6 +230,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return
         if self.path == "/slow":
             time.sleep(0.3)
+        if self.path == "/blocked":
+            time.sleep(10)
         if body is None:
             body = (
                 (bytes(range(251)) * 9000) if self.path == "/large" else b"hello media"
@@ -201,7 +248,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         pass
 
 
-with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+with LocalHTTPServer(("127.0.0.1", 0), Handler) as server:
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:

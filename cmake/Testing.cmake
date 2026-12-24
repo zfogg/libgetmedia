@@ -1,7 +1,4 @@
-include(FetchContent)
 set(GETMEDIA_CATCH2_REVISION 2b60af89e23d28eefc081bc930831ee9d45ea58b)
-option(GETMEDIA_OFFLINE "Disallow fetching dependencies" OFF)
-set(FETCHCONTENT_FULLY_DISCONNECTED ${GETMEDIA_OFFLINE})
 set(catch_source
     "${DEPENDENCY_CACHE_SRC_DIR}/catch2/${GETMEDIA_CATCH2_REVISION}")
 string(
@@ -19,11 +16,6 @@ if(NOT EXISTS "${catch_source}/.git")
       FATAL_ERROR
         "Catch2 cache entry is incomplete: ${catch_source}. Remove that entry explicitly before retrying."
     )
-  endif()
-  if(GETMEDIA_OFFLINE)
-    message(
-      FATAL_ERROR
-        "Offline mode requires the pinned Catch2 source at ${catch_source}")
   endif()
   string(RANDOM LENGTH 16 ALPHABET 0123456789abcdef nonce)
   set(catch_temporary "${DEPENDENCY_CACHE_SRC_DIR}/catch2/.populate-${nonce}")
@@ -79,45 +71,30 @@ if(
       "Catch2 cache entry is modified or does not match its pin: ${catch_source}"
   )
 endif()
-fetchcontent_declare(
-  Catch2
-  SOURCE_DIR "${catch_source}"
-  BINARY_DIR "${catch_build}")
-fetchcontent_makeavailable(Catch2)
+# Build Catch2's supported amalgamation as one translation unit to keep
+# single-worker builds responsive. Test dependencies remain in the cache.
+add_library(
+  getmedia-catch2
+  STATIC "${catch_source}/extras/catch_amalgamated.cpp")
+target_include_directories(getmedia-catch2 PUBLIC "${catch_source}/extras")
 if((MSVC OR CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC")
    AND NOT DEFINED CMAKE_MSVC_RUNTIME_LIBRARY)
-  # The Catch2 C++ ABI must use the same MSVC runtime as first-party tests.
   set_target_properties(
-    Catch2 Catch2WithMain
+    getmedia-catch2
     PROPERTIES MSVC_RUNTIME_LIBRARY MultiThreadedDLL)
 endif()
+if(MSVC)
+  target_compile_options(getmedia-catch2 PRIVATE /w)
+else()
+  target_compile_options(getmedia-catch2 PRIVATE -w)
+endif()
 list(APPEND CMAKE_MODULE_PATH "${catch_source}/extras")
+include(Catch)
 function(getmedia_configure_catch target)
   getmedia_configure_target(${target})
-  target_link_libraries(
-    ${target}
-    PRIVATE ${default_library} Catch2::Catch2WithMain)
+  target_link_libraries(${target} PRIVATE ${default_library} getmedia-catch2)
   if(CMAKE_CXX_COMPILER_ID MATCHES "Clang"
      AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 22)
-    # Catch2 uses __COUNTER__ in its registration macros; Clang 22 and newer
-    # diagnose
-    # that macro as a future-C extension at each invocation under -Wpedantic.
     target_compile_options(${target} PRIVATE -Wno-c2y-extensions)
   endif()
 endfunction()
-if(GETMEDIA_BUILD_TESTS)
-  include(Catch)
-  add_executable(libgetmedia-catch tests/unit/prime_tests.cpp)
-  getmedia_configure_catch(libgetmedia-catch)
-  catch_discover_tests(libgetmedia-catch)
-endif()
-if(GETMEDIA_BUILD_BENCHMARKS)
-  add_executable(libgetmedia-bench benchmarks/prime.cpp)
-  getmedia_configure_catch(libgetmedia-bench)
-  add_custom_target(
-    benchmark
-    COMMAND "$<TARGET_FILE:libgetmedia-bench>" "[benchmark]"
-    DEPENDS libgetmedia-bench
-    USES_TERMINAL
-    VERBATIM)
-endif()

@@ -1,7 +1,7 @@
 FROM fedora:45
 ARG TARGETARCH
 RUN dnf install -y clang lld gcc-c++ git make pkgconf-pkg-config cargo rustfmt golang \
-    doxygen python3 python3-pip python3-virtualenv curl unzip ca-certificates && dnf clean all
+    doxygen python3 python3-pip python3-virtualenv curl unzip ca-certificates libcurl-devel libuv-devel libxml2-devel && dnf clean all
 COPY scripts/ci-tools-requirements.txt scripts/docker-tools-requirements.txt /tmp/tool-requirements/
 RUN python3 -m venv /opt/cxx-tools && \
     /opt/cxx-tools/bin/pip install --no-cache-dir --only-binary=:all: --require-hashes -r /tmp/tool-requirements/docker-tools-requirements.txt

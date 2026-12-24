@@ -1,5 +1,4 @@
-#ifndef GETMEDIA_INTERNAL_HLS_PLAYLIST_H
-#define GETMEDIA_INTERNAL_HLS_PLAYLIST_H
+#pragma once
 
 #include <stddef.h>
 #include <stdint.h>
@@ -36,6 +35,7 @@ typedef enum getmedia_hls_status {
 getmedia_hls_status getmedia_hls_parse(const char *data, size_t length,
                                        size_t max_segments,
                                        getmedia_hls_playlist **out);
+
 void getmedia_hls_playlist_free(getmedia_hls_playlist *playlist);
 
 /* Select the highest-bandwidth variant that does not reference separate audio
@@ -43,5 +43,3 @@ void getmedia_hls_playlist_free(getmedia_hls_playlist *playlist);
  * non-master playlist from a malformed or unsupported master. */
 getmedia_hls_status gm_hls_select_master(const char *data, size_t length,
                                          int *is_master, char **uri);
-
-#endif

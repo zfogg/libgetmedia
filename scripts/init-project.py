@@ -221,7 +221,7 @@ def rewrite(path: str, text: str, a: argparse.Namespace) -> str:
         )
         protect("# cxx-template", f"# {a.project_name}")
         protect("`cxx-template` executable", f"`{a.cli_name}` executable")
-        for option in ("--nth", "--to-nth", "--version"):
+        for option in ("--version",):
             protect(f"cxx-template {option}", f"{a.cli_name} {option}")
     if path == "docs/cxx.md":
         protect("`cxx-template` CLI", f"`{a.cli_name}` CLI")
@@ -256,7 +256,7 @@ def rewrite(path: str, text: str, a: argparse.Namespace) -> str:
         protect('"name": "cxx-template"', f'"name": {json.dumps(a.project_name)}')
         protect('"package": "cxx-template"', f'"package": {json.dumps(a.rust_package)}')
         protect(
-            '"description": "A reusable native C and C++ project template with a prime sieve example."',
+            '"description": "A reusable native C and C++ project template."',
             f'"description": {json.dumps(a.description, ensure_ascii=False)}',
         )
         protect("cxx_template/", a.rust_package.replace("-", "_") + "/")
@@ -276,8 +276,7 @@ def rewrite(path: str, text: str, a: argparse.Namespace) -> str:
             protect("cxx-template-sys", a.rust_sys_package)
             protect("cxx-template", a.rust_package)
     if path.startswith("ffi/go/") and path.endswith(".go"):
-        text = re.sub(r"(?m)^package prime$", f"package {a.go_package}", text)
-        text = text.replace("Package prime ", f"Package {a.go_package} ")
+        text = re.sub(r"(?m)^package libgetmedia$", f"package {a.go_package}", text)
     if path.startswith("ffi/python/"):
         protect('"cxx-template.dll"', f'"{a.library_name}.dll"')
         protect('"libcxx-template.dll"', f'"lib{a.library_name}.dll"')

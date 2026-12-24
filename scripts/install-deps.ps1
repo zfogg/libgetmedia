@@ -28,18 +28,23 @@ if ($isCi) {
         $env:PATH = "$ciBin;$env:PATH"
     }
 }
+if ($isCi) { & (Join-Path $PSScriptRoot 'ci-media-deps.ps1') }
 $required = @('git', 'cmake', 'ninja', 'clang', 'clang++', 'python')
 if (-not $env:RAPLACE_EXECUTABLE) { $required += 'cargo' }
-if ($WithGo) { $required += @('go', 'pkg-config') }
+if ($WithGo) { $required += 'go' }
 if (-not $isCi) { $required += 'dprint' }
 foreach ($tool in $required) {
     if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) {
         throw "Required tool not found: $tool. Install it using your platform package manager."
     }
 }
+$pkgConfig = if ($env:PKG_CONFIG) { $env:PKG_CONFIG } elseif (Get-Command pkg-config -ErrorAction SilentlyContinue) { 'pkg-config' } else { 'pkgconf' }
+if (-not (Get-Command $pkgConfig -ErrorAction SilentlyContinue)) { throw 'pkg-config or pkgconf is required for the media library.' }
+& $pkgConfig --exists 'libcurl >= 7.85.0' 'libuv >= 1.34.0' libxml-2.0
+if ($LASTEXITCODE -ne 0) { throw 'Install libcurl, libuv and libxml2 development packages and set PKG_CONFIG_PATH.' }
 git submodule init
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-git submodule update --recursive
+git submodule update
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 cmake -P (Join-Path $PSScriptRoot 'bootstrap-raplace.cmake')
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

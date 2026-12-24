@@ -72,7 +72,6 @@ with tempfile.TemporaryDirectory(prefix="coverage-raw-", dir=build) as directory
     suffix = ".exe" if os.name == "nt" else ""
     objects = [
         build / f"libgetmedia-test{suffix}",
-        build / f"libgetmedia-catch{suffix}",
         build / f"{identity['cli_name']}{suffix}",
     ]
     objects = [path for path in objects if path.is_file()]

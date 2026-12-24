@@ -3,7 +3,7 @@ ARG TARGETARCH
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates clang lld git make pkg-config cargo rustfmt golang-go \
-    doxygen python3 python3-venv curl unzip && rm -rf /var/lib/apt/lists/*
+    doxygen python3 python3-venv curl unzip libcurl4-openssl-dev libuv1-dev libxml2-dev && rm -rf /var/lib/apt/lists/*
 COPY scripts/ci-tools-requirements.txt scripts/docker-tools-requirements.txt /tmp/tool-requirements/
 RUN python3 -m venv /opt/cxx-tools && \
     /opt/cxx-tools/bin/pip install --no-cache-dir --only-binary=:all: --require-hashes -r /tmp/tool-requirements/docker-tools-requirements.txt

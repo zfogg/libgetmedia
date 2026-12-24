@@ -72,8 +72,6 @@ try:
                 "-DGETMEDIA_BUILD_TESTS=OFF",
                 "-DGETMEDIA_BUILD_SHARED=OFF",
             ]
-            if env.get("GETMEDIA_CACHE_CHECK_EXPERIMENTAL") == "1":
-                args.append("-DGETMEDIA_EXPERIMENTAL_HTTP=ON")
             if env.get("RAPLACE_EXECUTABLE"):
                 args.append("-DRAPLACE_EXECUTABLE=" + env["RAPLACE_EXECUTABLE"])
             run(*args)

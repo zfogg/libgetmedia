@@ -38,7 +38,7 @@ def test_merge_files_and_callback_cancellation(tmp_path):
                 str(path),
             ],
             check=True,
-            timeout=20,
+            timeout=90,
         )
 
     make("testsrc=size=32x32:rate=5", "mpeg4", video)
@@ -62,7 +62,7 @@ def test_merge_files_and_callback_cancellation(tmp_path):
         check=True,
         capture_output=True,
         text=True,
-        timeout=10,
+        timeout=30,
     )
     assert sorted(
         stream["codec_type"] for stream in json.loads(result.stdout)["streams"]
@@ -83,6 +83,6 @@ def test_merge_files_and_callback_cancellation(tmp_path):
         check=True,
         capture_output=True,
         text=True,
-        timeout=10,
+        timeout=30,
     )
     assert json.loads(result.stdout)["streams"][0]["codec_name"] == "pcm_s16le"

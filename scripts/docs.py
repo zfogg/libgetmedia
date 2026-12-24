@@ -114,6 +114,10 @@ def build_go(output):
 
 def build_rust(output):
     target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "build/docs-rust"))
+    for crate in ("libgetmedia", "libgetmedia_sys"):
+        shutil.rmtree(target / "doc" / crate, ignore_errors=True)
+        shutil.rmtree(target / "doc" / "src" / crate, ignore_errors=True)
+    shutil.rmtree(output / "rust", ignore_errors=True)
     run(
         "cargo",
         "doc",

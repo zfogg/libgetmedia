@@ -1,8 +1,8 @@
 # libgetmedia
 
-A reusable C and C++ repository template, illustrated by a C prime-sieve
-library, a C++ CLI, and Rust and Go bindings. The native library exposes a
-small C ABI with explicit ownership and shared and static builds.
+A native C library for media discovery, downloading, and streaming, with
+Rust, Go, and Python bindings. Optional FFmpeg integration
+provides local remuxing, track merging, and audio-to-WAV conversion.
 
 ## Setup
 
@@ -11,10 +11,11 @@ Clone [the repository](https://github.com/zfogg/libgetmedia) with submodules, th
 ## Build and test
 
 Prerequisites include Git, CMake 4.5 or later, Ninja, Clang, a supported linker,
-Python 3, Cargo for the Raplace host tool, and dprint. Windows Clang requires a
+pkg-config, libcurl 7.85 or later, libuv 1.34 or later, libxml2, Python 3, Cargo for the
+Raplace host tool, and dprint. The HTTP and media APIs are always built. Windows Clang requires a
 Windows SDK and MSVC-compatible runtime; run from an environment where those
 tools are available. `make setup` validates required tools and uses repository-
-local hooks. Its PowerShell equivalent is `scripts/install-deps.ps1`; use
+local hooks. The Linux CLI also requires libsecret and OpenSSL development packages. Its PowerShell equivalent is `scripts/install-deps.ps1`; use
 `-NoHooks` when hooks must not be installed.
 
 The C build also builds [Recast](https://github.com/zfogg/recast) from the
@@ -27,7 +28,7 @@ its host build lives under the corresponding `build/recast-7a83dc9` directory.
 
 ### C cleanup and closures
 
-Some C sources use [Recast syntax](https://zfogg.github.io/recast/), which CMake
+C sources may use [Recast syntax](https://zfogg.github.io/recast/), which CMake
 transforms into C before the compiler sees it. Include `<recast/recast.h>` and
 write `defer(free(ptr));` to run cleanup when the enclosing block exits; multiple
 defers run in reverse order. A local closure has the form
@@ -57,31 +58,84 @@ The default build produces `liblibgetmedia` and `liblibgetmedia-static`
 targets, plus the `getmedia` executable. The CLI links statically when
 available; `GETMEDIA_CLI_LINKAGE` can select `static` or `shared`.
 
+The CLI downloads supported URLs and offers familiar media-inspection options:
+
 ```sh
-getmedia --nth 10   # 29
-getmedia --to-nth 5 # 2, 3, 5, 7, 11, one per line
-getmedia --version
+getmedia URL    # download the best available format
+getmedia -F URL # list available formats and IDs
+getmedia -f 'bestvideo+bestaudio/best' -o "video.%(ext)s" URL
+getmedia --json URL    # metadata as JSON, without downloading
+getmedia --json-schema # JSON Schema for --json output
+getmedia -g URL        # selected media URL
 ```
 
-Without arguments the CLI streams primes until interrupted or its output pipe
-closes. The public API lives in `include/libgetmedia/lib.h`. Iterator contexts
-are independently owned, and callers synchronize concurrent access to the
-same context. `getmedia_iterator_destroy` releases a context; output
-buffers remain caller-owned. See [the C guide](docs/c.md) for the algorithm and
-memory limits.
+`-o` supports `%(title)s` and `%(ext)s`. Existing files are preserved unless
+`--force-overwrites` is specified. `--allow-private-network` enables access to
+trusted local addresses. For HLS, DASH, and direct URLs without an extension,
+`%(ext)s` is based on the downloaded container (`mp4`, `ts`, or `bin` when
+unknown), and must appear in the filename rather than a directory. Format IDs
+are listed by `-F`. Format selection supports IDs, `best`, `bestvideo`,
+`bestaudio`, `+` for combining tracks, and `/` for fallbacks. Separate-track
+merging requires `GETMEDIA_ENABLE_FFMPEG=ON`; without it, the default is the
+best combined format. The full yt-dlp selector and template syntax is not yet
+supported.
 
-For a bounded stream, C callers can use `getmedia_for_each_prime` with a
-callback and context; returning zero stops traversal. Rust callers can use
-`Primes::new()?.take(n).try_for_each(...)`, and Go callers can loop over
-`Iterator.Next()` and close the iterator when finished. These approaches do not
-collect the prime list. The CLI's `--to-nth` uses the C callback API.
+`--json` (also `-j`) uses the JSON Schema 2020-12 document printed by
+`--json-schema` (also `-J`).
+Both commands pretty-print JSON using two-space indentation. For multiple URLs,
+`--json` prints one JSON document per URL. It cannot be combined with `-F` or
+`-g`.
+Each format has an ID, URL, named `kind` (`unknown`, `muxed`, `video`, or
+`audio`), and `protocol` (`direct`, `hls`, or `dash`). The output includes
+title, description, MIME type, codecs, dimensions, and bitrate when available;
+missing fields are omitted. Width and height are in pixels and bitrate is in
+bits per second. The schema is generated from the same types as the output.
+Use `getmedia --help` for all options. The media API is available in
+`include/getmedia/`; see [the C guide](docs/c.md) and the binding READMEs. Python bindings live in `ffi/python`; set
+`GETMEDIA_LIBRARY` to the shared library, then run `uv sync --locked` and
+`uv run pytest`. Enable `GETMEDIA_BUILD_PYTHON=ON` for CTest integration.
 
-The Python bindings in `ffi/python` are a separate uv project. Build the shared
-library and set `GETMEDIA_LIBRARY` to its full path, then run `uv sync
---locked` and `uv run pytest` in that directory. `Primes` is a lazy iterator
-and context manager; `nth(1001)` returns `7927`. The tests use pytest-xdist.
-Enable `GETMEDIA_BUILD_PYTHON=ON` to add the `python-test` target and CTest
-integration; it requires the shared library and uv.
+## Supported sites
+
+Public YouTube watch, short, and embed URLs can be resolved using the YouTube
+player API and the bundled yt-dlp EJS challenge solver. Progressive and
+separate audio/video formats are exposed. Playlists, account-only videos, and
+DRM are not supported.
+YouTube changes its clients and player regularly, so availability can change.
+The embedded QuickJS-NG runtime and challenge solver are required parts of the build.
+
+For authenticated YouTube metadata, use your own Google Cloud OAuth client and
+YouTube Data API v3 credentials:
+
+```sh
+getmedia --oauth-client /path/to/client.json --json 'https://www.youtube.com/watch?v=VIDEO_ID'
+getmedia --oauth-client /path/to/client.json --oauth-forget
+```
+
+Enable the YouTube Data API v3 in your project, create a desktop OAuth client,
+and download its JSON file. Web clients also work with a registered
+`http://localhost:PORT/path` redirect. If the app is in testing mode, add your
+Google account as a test user. The first run opens a browser for read-only
+consent. Later runs automatically refresh the access token using your saved
+refresh token. `--oauth-forget` removes that locally stored token.
+
+Refresh tokens use Windows Credential Manager, macOS Keychain, or the Linux
+Secret Service. If secure storage is locked or unavailable without interaction,
+the CLI warns and keeps the authorization for the current session only; it does
+not request a storage password. Google may request consent again if access is
+revoked or expires. Keep your client JSON private. The Data API returns metadata,
+not media download URLs, so authenticated downloads are not supported. Metadata
+JSON omits `formats` when no formats are available.
+
+Public PeerTube `/w/<id>` and
+`/videos/watch/<id>` URLs use the instance's public video API to discover
+metadata, direct files and HLS playlists. The existing generic extractor handles
+direct media URLs and ordinary HTML media metadata. Authenticated, private and
+DRM-protected video extraction is not supported. The build fetches
+pinned yyjson source into the dependency cache for JSON parsing; offline builds
+require that source to be cached. See the
+[PeerTube API documentation](https://docs.joinpeertube.org/api-rest-reference/api/operations/getvideos.html).
+See [the extractor interface](docs/extractors.md) for adding support for a site.
 
 ## Install and consume
 
@@ -98,7 +152,7 @@ and link `libgetmedia::static` or `libgetmedia::shared`. Set
 installed `lib/pkgconfig` directory for pkg-config consumers.
 
 The Rust workspace in `ffi/rust` contains a low-level sys crate and a safe
-iterator wrapper. Set `GETMEDIA_LIB_DIR` to the directory containing the
+media wrapper. Set `GETMEDIA_LIB_DIR` to the directory containing the
 built native library before running `cargo test --workspace`; set
 `GETMEDIA_LINK=shared` for shared linkage. Go uses cgo and pkg-config:
 install the library, set `PKG_CONFIG_PATH`, and run `go test ./...` from
@@ -122,15 +176,13 @@ Downloaded dependencies and their build products live under
 `.cmake-cache/<BuildType>/{src,build}/<platform>`; Docker and WSL insert their
 distribution before the build type. The platform includes the target OS,
 architecture and compiler, with separate sanitizer and musl variants.
-Catch2 is pinned and its source checkout is validated before reuse. Set
-`GETMEDIA_OFFLINE=ON` when the required source is already cached. `make
+Pinned dependencies are fetched when missing and validated before reuse. `make
 clean` removes the selected build directory and keeps the cache; `make
 clean-deps` explicitly removes the entire dependency cache. Compiler caching
 uses the shared cmake-utils launcher, preferring sccache to ccache.
 
 On Linux, the build prefers mold when available and respects an explicit
-`CMAKE_LINKER_TYPE`. `make cache-check` verifies compiler cache hits; set
-`GETMEDIA_CACHE_CHECK_EXPERIMENTAL=1` to include the media sources. sccache's
+`CMAKE_LINKER_TYPE`. `make cache-check` verifies compiler cache hits, including the media sources. sccache's
 distributed ThinLTO backend caching requires compatible Clang and LLD, rather
 than mold. With those tools and an sccache supporting `--dtlto`, run
 `make cache-link-check` to verify LLVM IR backend hits during a clean relink.
@@ -138,14 +190,13 @@ This caches link-time compilation, not the final linked binary.
 
 `GETMEDIA_ENABLE_FFMPEG=ON` enables experimental local-file remuxing, track
 merging and audio conversion through libavformat, libavcodec, libavutil and
-libswresample. It currently requires
-`GETMEDIA_EXPERIMENTAL_HTTP=ON`; builds without the option do not link FFmpeg.
+libswresample. FFmpeg support is optional.
 The remux and merge APIs require an explicit MP4, Matroska or WebM container
 and copy tracks without transcoding. The conversion API decodes one audio track
 to 16-bit PCM WAV, retaining its sample rate and channels. The FFmpeg build configuration
 determines the dependency's licensing terms.
 
-With `GETMEDIA_EXPERIMENTAL_HTTP=ON`, `getmedia_download_to_sink` delivers
+`getmedia_download_to_sink` delivers
 ordered direct, HLS or DASH media bytes to a caller-provided callback without a
 temporary file. The callback consumes each borrowed buffer before returning;
 it can stop the operation with an error. The caller controls any rollback of
@@ -156,7 +207,7 @@ including its Cargo download cache. Set `RAPLACE_EXECUTABLE` to an existing
 host binary to skip its Cargo bootstrap; `GETMEDIA_HOST_TARGET_DIR` and
 `GETMEDIA_HOST_CARGO_HOME` override its cache locations. Use `make
 cache-stats` to inspect compiler-cache statistics and `make cache-check` to
-verify hits across clean builds. `make benchmark`, `make sanitize`, `make
+verify hits across clean builds. `make sanitize`, `make
 coverage`, and `make release` run their respective local checks. See
 [RELEASE.md](RELEASE.md) before tagging a release.
 

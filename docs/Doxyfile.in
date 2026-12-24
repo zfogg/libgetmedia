@@ -1,7 +1,7 @@
 PROJECT_NAME = "libgetmedia C API"
-PROJECT_BRIEF = "Native prime sieve library"
+PROJECT_BRIEF = "Native media extraction and streaming library"
 OUTPUT_DIRECTORY = "@DOCS_OUTPUT_DIR@/c"
-INPUT = "@_docs_root@/include" "@_docs_root@/docs/c.md"
+INPUT = "@_docs_root@/include" "@_docs_root@/docs/c.md" "@_docs_root@/docs/extractors.md"
 RECURSIVE = YES
 USE_MDFILE_AS_MAINPAGE = "@_docs_root@/docs/c.md"
 HTML_OUTPUT = .
@@ -19,5 +19,5 @@ JAVADOC_AUTOBRIEF = YES
 HTML_COLORSTYLE = AUTO_LIGHT
 SOURCE_BROWSER = YES
 GENERATE_TREEVIEW = YES
-PREDEFINED = GETMEDIA_EXPORT=
+PREDEFINED = GETMEDIA_API=
 MACRO_EXPANSION = YES

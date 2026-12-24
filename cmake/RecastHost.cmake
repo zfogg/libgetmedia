@@ -30,6 +30,13 @@ if(CMAKE_HOST_WIN32)
 else()
   set(_recast_executable "${_recast_build}/bin/recast")
 endif()
+set(_recast_jobs 2)
+if(DEFINED ENV{GETMEDIA_JOBS} AND "$ENV{GETMEDIA_JOBS}" MATCHES "^[1-9][0-9]*$")
+  set(_recast_jobs "$ENV{GETMEDIA_JOBS}")
+elseif(DEFINED ENV{CMAKE_BUILD_PARALLEL_LEVEL}
+       AND "$ENV{CMAKE_BUILD_PARALLEL_LEVEL}" MATCHES "^[1-9][0-9]*$")
+  set(_recast_jobs "$ENV{CMAKE_BUILD_PARALLEL_LEVEL}")
+endif()
 externalproject_add(
   recast-host
   SOURCE_DIR "${PROJECT_SOURCE_DIR}/deps/recast"
@@ -49,7 +56,7 @@ externalproject_add(
     --target
     recast
     --parallel
-    2
+    "${_recast_jobs}"
   BUILD_ALWAYS TRUE
   BUILD_BYPRODUCTS "${_recast_executable}"
   INSTALL_COMMAND ""
@@ -60,6 +67,6 @@ set_target_properties(
   PROPERTIES IMPORTED_LOCATION "${_recast_executable}")
 add_dependencies(recast recast-host)
 set(RECAST_TOOL_ROOT "${PROJECT_SOURCE_DIR}/deps/recast")
-set(RECAST_SOURCE_DIRS "src")
+set(RECAST_SOURCE_DIRS "src;tests")
 set(RECAST_SHARED_CACHE "${_recast_cache}/build/recast-transforms")
 include("${RECAST_TOOL_ROOT}/Recast.cmake")

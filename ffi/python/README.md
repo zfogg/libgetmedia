@@ -1,8 +1,7 @@
 # Python bindings
 
-The experimental `Client` and `Stream` support direct HTTP(S) URLs when the
-native library is built with `GETMEDIA_EXPERIMENTAL_HTTP=ON`. The API remains
-under development and supports generic HTML discovery, not website-specific extraction.
+The `Client` and `Stream` support direct HTTP(S) URLs. The API remains
+under development and supports generic HTML discovery and public PeerTube watch pages.
 
 `client.extract(url)` returns a detached immutable `Media` snapshot for direct
 media URLs and basic HTML Open Graph or video/audio source tags. Extraction is
@@ -56,23 +55,7 @@ and `merge_files` operate on local files and replace the output only on success.
 They copy streams without transcoding. `convert_audio_to_wav` decodes a local
 audio track to 16-bit PCM WAV while retaining its sample rate and channels.
 
-The template's prime example is still present while the project is migrated:
-
 Build the native shared library, then set `GETMEDIA_LIBRARY` to its full
 path. On Windows, if its dependent DLLs are in other directories, list those
 directories in `GETMEDIA_DLL_DIRS`, separated by semicolons. Run `uv sync --locked` to install the project and its test dependencies,
 then `uv run pytest` to run the test with two pytest-xdist workers.
-
-```python
-from itertools import islice
-from getmedia import Primes, nth
-
-assert nth(1001) == 7927
-with Primes() as primes:
-    for prime in islice(primes, 10):
-        print(prime)
-```
-
-`Primes` obtains each value on demand. Its context manager closes the native
-iterator even if iteration stops early. Without a context manager, call `close`
-when finished. `nth` and `Primes` raise `NativeError` for native errors.

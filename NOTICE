@@ -2,3 +2,10 @@ The documentation orchestrator, stylesheet, and pdoc templates are adapted
 from zfogg/sequel, Copyright (c) 2026 Zach Fogg, under the MIT License.
 The full MIT license text is included in LICENSE. Git submodules and other
 dependencies retain their own licenses.
+
+yyjson, Copyright (c) 2020 YaoYuan, is licensed under the MIT License.
+Its license is installed as yyjson-LICENSE when HTTP support is enabled.
+
+QuickJS-NG is licensed under the MIT License; its license is installed as
+quickjs-LICENSE. The yt-dlp-ejs solver is provided under the Unlicense; its
+license and bundled dependency notices are installed alongside it.

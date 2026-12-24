@@ -1,5 +1,4 @@
-#ifndef GETMEDIA_INTERNAL_DASH_MANIFEST_H
-#define GETMEDIA_INTERNAL_DASH_MANIFEST_H
+#pragma once
 
 #include "../hls/playlist.h"
 
@@ -14,5 +13,3 @@ getmedia_hls_status gm_dash_parse(const char *xml, size_t length,
                                   const char *representation_id,
                                   size_t max_segments,
                                   getmedia_hls_playlist **out);
-
-#endif

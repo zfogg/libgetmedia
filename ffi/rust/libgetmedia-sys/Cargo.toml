@@ -8,5 +8,4 @@ links = "getmedia"
 description = "Low-level bindings for libgetmedia"
 
 [features]
-experimental-http = []
-ffmpeg = ["experimental-http"]
+ffmpeg = []

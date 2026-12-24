@@ -13,6 +13,8 @@ struct gm_task {
   gm_http_request *request;
   char *url;
   char *etag;
+  char *post_body;
+  char *visitor;
   long timeout_ms;
   uint64_t range_offset, range_length;
   int ranged;
@@ -77,6 +79,8 @@ void gm_task_release(gm_task *task) {
     gm_runtime *runtime = task->runtime;
     free(task->url);
     free(task->etag);
+    free(task->post_body);
+    free(task->visitor);
     free(task->bytes);
     if (task->stream) {
       uv_cond_destroy(&task->stream_cond);
@@ -204,7 +208,11 @@ static void wake_cb(uv_async_t *wake) {
     if (stopping ||
         atomic_load_explicit(&task->cancelled, memory_order_acquire)) {
       complete(task, CURLE_ABORTED_BY_CALLBACK, 0);
-    } else if (task->probe
+    } else if (task->post_body ? gm_http_post_youtube(
+                                     runtime->http, task->url, task->post_body,
+                                     task->visitor, task->timeout_ms, collect,
+                                     transport_done, task, &task->request)
+               : task->probe
                    ? gm_http_probe(runtime->http, task->url, task->timeout_ms,
                                    probe_done, task, &task->request)
                : task->etag
@@ -311,7 +319,8 @@ int gm_runtime_create(int allow_private, gm_runtime **out) {
 static int submit(gm_runtime *runtime, const char *url, long timeout_ms,
                   size_t max_bytes, gm_task_done_fn done, void *user,
                   int stream, int ranged, uint64_t offset, uint64_t length,
-                  const char *etag, int probe, gm_task **out) {
+                  const char *etag, int probe, const char *post_body,
+                  const char *visitor, gm_task **out) {
   if (out)
     *out = NULL;
   if (!runtime || !url || (!stream && !done) || !out || timeout_ms < 0 ||
@@ -362,6 +371,21 @@ static int submit(gm_runtime *runtime, const char *url, long timeout_ms,
     task->stream = 1;
     task->capacity = max_bytes;
   }
+  if (post_body) {
+    size_t body_len = strlen(post_body),
+           visitor_len = visitor ? strlen(visitor) : 0;
+    if (body_len > 16384 || visitor_len > 512)
+      goto post_failed;
+    task->post_body = malloc(body_len + 1);
+    task->visitor = malloc(visitor_len + 1);
+    if (!task->post_body || !task->visitor)
+      goto post_failed;
+    memcpy(task->post_body, post_body, body_len + 1);
+    if (visitor)
+      memcpy(task->visitor, visitor, visitor_len + 1);
+    else
+      task->visitor[0] = '\0';
+  }
   atomic_init(&task->refs, 2);
   atomic_init(&task->cancelled, 0);
   atomic_fetch_add_explicit(&runtime->refs, 1, memory_order_relaxed);
@@ -387,32 +411,54 @@ static int submit(gm_runtime *runtime, const char *url, long timeout_ms,
   uv_async_send(&runtime->wake);
   uv_mutex_unlock(&runtime->mutex);
   return 0;
+post_failed:
+  if (task->stream) {
+    uv_cond_destroy(&task->stream_cond);
+    uv_mutex_destroy(&task->stream_mutex);
+  }
+  free(task->bytes);
+  free(task->url);
+  free(task->etag);
+  free(task->post_body);
+  free(task->visitor);
+  free(task);
+  return -1;
 }
 
 int gm_runtime_get(gm_runtime *runtime, const char *url, long timeout_ms,
                    size_t max_bytes, gm_task_done_fn done, void *user,
                    gm_task **out) {
   return submit(runtime, url, timeout_ms, max_bytes, done, user, 0, 0, 0, 0,
-                NULL, 0, out);
+                NULL, 0, NULL, NULL, out);
 }
 
 int gm_runtime_get_range(gm_runtime *runtime, const char *url, long timeout_ms,
                          size_t max_bytes, uint64_t offset, uint64_t length,
                          gm_task_done_fn done, void *user, gm_task **out) {
   return submit(runtime, url, timeout_ms, max_bytes, done, user, 0, 1, offset,
-                length, NULL, 0, out);
+                length, NULL, 0, NULL, NULL, out);
 }
 
 int gm_runtime_probe(gm_runtime *runtime, const char *url, long timeout_ms,
                      gm_task_done_fn done, void *user, gm_task **out) {
   return submit(runtime, url, timeout_ms, 1, done, user, 0, 0, 0, 0, NULL, 1,
-                out);
+                NULL, NULL, out);
 }
 
 int gm_runtime_open_stream(gm_runtime *runtime, const char *url,
                            long timeout_ms, size_t capacity, gm_stream **out) {
   return submit(runtime, url, timeout_ms, capacity, NULL, NULL, 1, 0, 0, 0,
-                NULL, 0, out);
+                NULL, 0, NULL, NULL, out);
+}
+
+int gm_runtime_open_youtube_post(gm_runtime *runtime, const char *url,
+                                 const char *body, const char *visitor,
+                                 long timeout_ms, size_t capacity,
+                                 gm_stream **out) {
+  if (!body)
+    return -1;
+  return submit(runtime, url, timeout_ms, capacity, NULL, NULL, 1, 0, 0, 0,
+                NULL, 0, body, visitor, out);
 }
 
 int gm_runtime_open_validated_range(gm_runtime *runtime, const char *url,
@@ -425,7 +471,7 @@ int gm_runtime_open_validated_range(gm_runtime *runtime, const char *url,
     return -1;
   }
   return submit(runtime, url, timeout_ms, capacity, NULL, NULL, 1, 1, offset,
-                length, strong_etag, 0, out);
+                length, strong_etag, 0, NULL, NULL, out);
 }
 
 int gm_stream_read(gm_stream *stream, void *buffer, size_t capacity,
