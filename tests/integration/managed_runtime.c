@@ -80,6 +80,38 @@ int main(int argc, char **argv) {
         !strcmp(two.body, "hello media"));
   CHECK(limited.calls == 1 && limited.code == CURLE_WRITE_ERROR);
   CHECK(cancel.calls == 1 && cancel.code == CURLE_ABORTED_BY_CALLBACK);
+  char post_url[1024];
+  CHECK(snprintf(post_url, sizeof(post_url), "%splayer", argv[1]) <
+        (int)sizeof(post_url));
+  char body[] = "{\"videoId\":\"fixture\"}", visitor[] = "visitor-123";
+  gm_stream *post_stream = NULL;
+  CHECK(!gm_runtime_open_youtube_post(runtime, post_url, body, visitor, 5000,
+                                      CURL_MAX_WRITE_SIZE, &post_stream));
+  memset(body, 'x', sizeof(body) - 1);
+  memset(visitor, 'x', sizeof(visitor) - 1);
+  char post_result[32] = {0};
+  size_t post_count = 0;
+  CURLcode post_error = CURLE_OK;
+  CHECK(gm_stream_read(post_stream, post_result, sizeof(post_result) - 1,
+                       &post_count, &post_error) == 0);
+  CHECK(post_count == strlen("player response") &&
+        !strcmp(post_result, "player response"));
+  CHECK(gm_stream_read(post_stream, post_result, sizeof(post_result) - 1,
+                       &post_count, &post_error) == 1);
+  gm_stream_close(post_stream);
+  CHECK(!gm_runtime_open_youtube_post(runtime, post_url, "{}", "bad\r\nheader",
+                                      5000, CURL_MAX_WRITE_SIZE, &post_stream));
+  CHECK(gm_stream_read(post_stream, post_result, sizeof(post_result) - 1,
+                       &post_count, &post_error) == -1);
+  gm_stream_close(post_stream);
+  gm_runtime *restricted = NULL;
+  CHECK(!gm_runtime_create(0, &restricted));
+  CHECK(!gm_runtime_open_youtube_post(restricted, post_url, "{}", "visitor-123",
+                                      5000, CURL_MAX_WRITE_SIZE, &post_stream));
+  CHECK(gm_stream_read(post_stream, post_result, sizeof(post_result) - 1,
+                       &post_count, &post_error) == -1);
+  gm_stream_close(post_stream);
+  CHECK(!gm_runtime_close(restricted));
   char large[1024];
   CHECK(snprintf(large, sizeof(large), "%slarge", argv[1]) <
         (int)sizeof(large));

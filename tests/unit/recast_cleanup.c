@@ -2,7 +2,7 @@
 
 static void increment(int *value) { ++*value; }
 
-int main(void) {
+int gm_test_recast_cleanup(void) {
   int cleaned = 0;
   increment(&cleaned);
   cleaned = 0;

@@ -8,6 +8,7 @@
 #include <uv.h>
 
 enum { HEADER_SIZE = 32, MAX_URL = 8192, MAX_ETAG = 1024 };
+
 static const unsigned char magic[8] = {'G', 'M', 'C', 'P', '0', '0', '0', '1'};
 
 typedef struct checkpoint {
@@ -22,36 +23,42 @@ static void put64(unsigned char *p, uint64_t value) {
     value >>= 8;
   }
 }
+
 static uint64_t get64(const unsigned char *p) {
   uint64_t value = 0;
   for (int i = 0; i < 8; ++i)
     value = (value << 8) | p[i];
   return value;
 }
+
 static void put32(unsigned char *p, uint32_t value) {
   for (int i = 3; i >= 0; --i) {
     p[i] = (unsigned char)value;
     value >>= 8;
   }
 }
+
 static uint32_t get32(const unsigned char *p) {
   uint32_t value = 0;
   for (int i = 0; i < 4; ++i)
     value = (value << 8) | p[i];
   return value;
 }
+
 static int close_fd(int fd) {
   uv_fs_t request;
   int result = uv_fs_close(NULL, &request, fd, NULL);
   uv_fs_req_cleanup(&request);
   return result;
 }
+
 static int sync_fd(int fd) {
   uv_fs_t request;
   int result = uv_fs_fsync(NULL, &request, fd, NULL);
   uv_fs_req_cleanup(&request);
   return result;
 }
+
 static int write_at(int fd, const unsigned char *data, size_t size,
                     int64_t at) {
   size_t written = 0;
@@ -68,11 +75,13 @@ static int write_at(int fd, const unsigned char *data, size_t size,
   }
   return 0;
 }
+
 static void unlink_path(const char *path) {
   uv_fs_t request;
   (void)uv_fs_unlink(NULL, &request, path, NULL);
   uv_fs_req_cleanup(&request);
 }
+
 static char *suffix_path(const char *path, const char *suffix) {
   size_t a = strlen(path), b = strlen(suffix);
   if (a > SIZE_MAX - b - 1)

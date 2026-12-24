@@ -2,7 +2,6 @@ include_guard(GLOBAL)
 
 # Keep the pinned JSON reader in the shared per-configuration dependency cache.
 set(GETMEDIA_YYJSON_REVISION 6447536015f3d600f3d65323b10976103b337ca7)
-option(GETMEDIA_OFFLINE "Disallow fetching dependencies" OFF)
 find_package(Git REQUIRED)
 function(getmedia_prepare_yyjson out)
   set(root "${DEPENDENCY_CACHE_SRC_DIR}/yyjson")
@@ -10,7 +9,7 @@ function(getmedia_prepare_yyjson out)
   file(MAKE_DIRECTORY "${root}")
   file(LOCK "${root}/populate.lock" GUARD FUNCTION TIMEOUT 300)
   if(NOT EXISTS "${source}/.git")
-    if(EXISTS "${source}" OR GETMEDIA_OFFLINE)
+    if(EXISTS "${source}")
       message(
         FATAL_ERROR
           "Pinned yyjson source is unavailable or incomplete: ${source}")

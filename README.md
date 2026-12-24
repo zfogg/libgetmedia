@@ -11,11 +11,11 @@ Clone [the repository](https://github.com/zfogg/libgetmedia) with submodules, th
 ## Build and test
 
 Prerequisites include Git, CMake 4.5 or later, Ninja, Clang, a supported linker,
-pkg-config, libcurl 7.85 or later, libuv, libxml2, Python 3, Cargo for the
+pkg-config, libcurl 7.85 or later, libuv 1.34 or later, libxml2, Python 3, Cargo for the
 Raplace host tool, and dprint. The HTTP and media APIs are always built. Windows Clang requires a
 Windows SDK and MSVC-compatible runtime; run from an environment where those
 tools are available. `make setup` validates required tools and uses repository-
-local hooks. Its PowerShell equivalent is `scripts/install-deps.ps1`; use
+local hooks. The Linux CLI also requires libsecret and OpenSSL development packages. Its PowerShell equivalent is `scripts/install-deps.ps1`; use
 `-NoHooks` when hooks must not be installed.
 
 The C build also builds [Recast](https://github.com/zfogg/recast) from the
@@ -61,25 +61,71 @@ available; `GETMEDIA_CLI_LINKAGE` can select `static` or `shared`.
 The CLI downloads supported URLs and offers familiar media-inspection options:
 
 ```sh
-getmedia URL    # download the first available format
-getmedia -F URL # list numbered formats
-getmedia -f 2 -o "video.%(ext)s" URL
-getmedia -J URL # metadata as JSON, without downloading
-getmedia -g URL # selected media URL
+getmedia URL    # download the best available format
+getmedia -F URL # list available formats and IDs
+getmedia -f 'bestvideo+bestaudio/best' -o "video.%(ext)s" URL
+getmedia --json URL    # metadata as JSON, without downloading
+getmedia --json-schema # JSON Schema for --json output
+getmedia -g URL        # selected media URL
 ```
 
 `-o` supports `%(title)s` and `%(ext)s`. Existing files are preserved unless
 `--force-overwrites` is specified. `--allow-private-network` enables access to
-trusted local addresses. For HLS and DASH, `%(ext)s` is based on the downloaded
-container (`mp4`, `ts`, or `bin` when unknown), and must appear in the filename
-rather than a directory. Format IDs are numbers from `-F`; yt-dlp's full
-format-selection expressions and output templates are not yet supported.
+trusted local addresses. For HLS, DASH, and direct URLs without an extension,
+`%(ext)s` is based on the downloaded container (`mp4`, `ts`, or `bin` when
+unknown), and must appear in the filename rather than a directory. Format IDs
+are listed by `-F`. Format selection supports IDs, `best`, `bestvideo`,
+`bestaudio`, `+` for combining tracks, and `/` for fallbacks. Separate-track
+merging requires `GETMEDIA_ENABLE_FFMPEG=ON`; without it, the default is the
+best combined format. The full yt-dlp selector and template syntax is not yet
+supported.
+
+`--json` (also `-j`) uses the JSON Schema 2020-12 document printed by
+`--json-schema` (also `-J`).
+Both commands pretty-print JSON using two-space indentation. For multiple URLs,
+`--json` prints one JSON document per URL. It cannot be combined with `-F` or
+`-g`.
+Each format has an ID, URL, named `kind` (`unknown`, `muxed`, `video`, or
+`audio`), and `protocol` (`direct`, `hls`, or `dash`). The output includes
+title, description, MIME type, codecs, dimensions, and bitrate when available;
+missing fields are omitted. Width and height are in pixels and bitrate is in
+bits per second. The schema is generated from the same types as the output.
 Use `getmedia --help` for all options. The media API is available in
 `include/getmedia/`; see [the C guide](docs/c.md) and the binding READMEs. Python bindings live in `ffi/python`; set
 `GETMEDIA_LIBRARY` to the shared library, then run `uv sync --locked` and
 `uv run pytest`. Enable `GETMEDIA_BUILD_PYTHON=ON` for CTest integration.
 
 ## Supported sites
+
+Public YouTube watch, short, and embed URLs can be resolved using the YouTube
+player API and the bundled yt-dlp EJS challenge solver. Progressive and
+separate audio/video formats are exposed. Playlists, account-only videos, and
+DRM are not supported.
+YouTube changes its clients and player regularly, so availability can change.
+The embedded QuickJS-NG runtime and challenge solver are required parts of the build.
+
+For authenticated YouTube metadata, use your own Google Cloud OAuth client and
+YouTube Data API v3 credentials:
+
+```sh
+getmedia --oauth-client /path/to/client.json --json 'https://www.youtube.com/watch?v=VIDEO_ID'
+getmedia --oauth-client /path/to/client.json --oauth-forget
+```
+
+Enable the YouTube Data API v3 in your project, create a desktop OAuth client,
+and download its JSON file. Web clients also work with a registered
+`http://localhost:PORT/path` redirect. If the app is in testing mode, add your
+Google account as a test user. The first run opens a browser for read-only
+consent. Later runs automatically refresh the access token using your saved
+refresh token. `--oauth-forget` removes that locally stored token.
+
+Refresh tokens use Windows Credential Manager, macOS Keychain, or the Linux
+Secret Service. If secure storage is locked or unavailable without interaction,
+the CLI warns and keeps the authorization for the current session only; it does
+not request a storage password. Google may request consent again if access is
+revoked or expires. Keep your client JSON private. The Data API returns metadata,
+not media download URLs, so authenticated downloads are not supported. Metadata
+JSON omits `formats` when no formats are available.
 
 Public PeerTube `/w/<id>` and
 `/videos/watch/<id>` URLs use the instance's public video API to discover
@@ -130,8 +176,7 @@ Downloaded dependencies and their build products live under
 `.cmake-cache/<BuildType>/{src,build}/<platform>`; Docker and WSL insert their
 distribution before the build type. The platform includes the target OS,
 architecture and compiler, with separate sanitizer and musl variants.
-Catch2 is pinned and its source checkout is validated before reuse. Set
-`GETMEDIA_OFFLINE=ON` when the required source is already cached. `make
+Pinned dependencies are fetched when missing and validated before reuse. `make
 clean` removes the selected build directory and keeps the cache; `make
 clean-deps` explicitly removes the entire dependency cache. Compiler caching
 uses the shared cmake-utils launcher, preferring sccache to ccache.

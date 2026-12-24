@@ -60,7 +60,7 @@ option(GETMEDIA_BUILD_DOCS "Expose documentation targets" OFF)
 option(GETMEDIA_ENABLE_FFMPEG "Build optional FFmpeg remuxing support" OFF)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(GETMEDIA_CURL REQUIRED IMPORTED_TARGET libcurl>=7.85.0)
-pkg_check_modules(GETMEDIA_UV REQUIRED IMPORTED_TARGET libuv)
+pkg_check_modules(GETMEDIA_UV REQUIRED IMPORTED_TARGET libuv>=1.34.0)
 pkg_check_modules(GETMEDIA_XML REQUIRED IMPORTED_TARGET libxml-2.0)
 if(GETMEDIA_ENABLE_FFMPEG)
   pkg_check_modules(
@@ -77,6 +77,54 @@ set(GETMEDIA_LIBRARY_NAME "getmedia"
 set(GETMEDIA_CLI_NAME "getmedia" CACHE STRING "CLI executable name")
 include(cmake/CompilerOptions.cmake)
 include(cmake/YYJSON.cmake)
+include(cmake/QuickJS.cmake)
+include(cmake/EJS.cmake)
+file(
+  READ "${GETMEDIA_EJS_ROOT}/yt_dlp_ejs/yt/solver/lib.min.js"
+  _ejs_license_source
+  LIMIT 4096)
+string(FIND "${_ejs_license_source}" "*/" _ejs_notice_end)
+if(_ejs_notice_end LESS 0)
+  message(FATAL_ERROR "yt-dlp-ejs bundled license notices are missing")
+endif()
+math(EXPR _ejs_notice_length "${_ejs_notice_end} + 2")
+string(SUBSTRING "${_ejs_license_source}" 0 ${_ejs_notice_length} _ejs_notice)
+file(WRITE "${PROJECT_BINARY_DIR}/yt-dlp-ejs-bundled-NOTICE" "${_ejs_notice}\n")
+add_library(
+  getmedia-quickjs
+  OBJECT
+    "${GETMEDIA_QUICKJS_SOURCE}/dtoa.c" "${GETMEDIA_QUICKJS_SOURCE}/libregexp.c"
+    "${GETMEDIA_QUICKJS_SOURCE}/libunicode.c"
+    "${GETMEDIA_QUICKJS_SOURCE}/quickjs.c")
+set_target_properties(
+  getmedia-quickjs
+  PROPERTIES POSITION_INDEPENDENT_CODE YES C_VISIBILITY_PRESET hidden)
+target_include_directories(
+  getmedia-quickjs
+  PRIVATE "${GETMEDIA_QUICKJS_SOURCE}")
+target_compile_definitions(
+  getmedia-quickjs
+  PRIVATE
+    _GNU_SOURCE $<$<BOOL:${WIN32}>:WIN32_LEAN_AND_MEAN>
+    $<$<BOOL:${WIN32}>:_WIN32_WINNT=0x0601>)
+if(MSVC)
+  target_compile_options(getmedia-quickjs PRIVATE /w)
+else()
+  target_compile_options(getmedia-quickjs PRIVATE -w)
+endif()
+set(_ejs_c "${PROJECT_BINARY_DIR}/generated/ejs_bundle.c")
+add_custom_command(
+  OUTPUT "${_ejs_c}"
+  COMMAND
+    "${CMAKE_COMMAND}"
+    "-DEJS_LIB=${GETMEDIA_EJS_ROOT}/yt_dlp_ejs/yt/solver/lib.min.js"
+    "-DEJS_CORE=${GETMEDIA_EJS_ROOT}/yt_dlp_ejs/yt/solver/core.min.js"
+    "-DOUTPUT_FILE=${_ejs_c}" -P "${PROJECT_SOURCE_DIR}/cmake/EmbedEJS.cmake"
+  DEPENDS
+    "${PROJECT_SOURCE_DIR}/cmake/EmbedEJS.cmake"
+    "${GETMEDIA_EJS_ROOT}/yt_dlp_ejs/yt/solver/lib.min.js"
+    "${GETMEDIA_EJS_ROOT}/yt_dlp_ejs/yt/solver/core.min.js"
+  VERBATIM)
 add_library(getmedia-yyjson OBJECT "${GETMEDIA_YYJSON_SOURCE}/src/yyjson.c")
 getmedia_configure_target(getmedia-yyjson)
 set_target_properties(
@@ -85,9 +133,7 @@ set_target_properties(
 target_include_directories(
   getmedia-yyjson
   PRIVATE "${GETMEDIA_YYJSON_SOURCE}/src")
-target_compile_definitions(
-  getmedia-yyjson
-  PRIVATE YYJSON_DISABLE_WRITER=1 YYJSON_READER_DEPTH_LIMIT=64)
+target_compile_definitions(getmedia-yyjson PRIVATE YYJSON_READER_DEPTH_LIMIT=64)
 if(MSVC)
   target_compile_options(getmedia-yyjson PRIVATE /WX-)
 else()
@@ -128,6 +174,7 @@ function(getmedia_library target kind exported)
       src/media/hls/live.c
       src/media/dash/manifest.c
       src/media/extract.c
+      src/extractors/youtube.c
       src/extractors/peertube.c
       src/extractors/generic.c
       $<TARGET_OBJECTS:getmedia-yyjson>
@@ -135,6 +182,15 @@ function(getmedia_library target kind exported)
       src/media/seek.c
       src/media/download.c)
   target_include_directories(${target} PRIVATE "${GETMEDIA_YYJSON_SOURCE}/src")
+  target_sources(
+    ${target}
+    PRIVATE
+      src/extractors/youtube_js.c "${_ejs_c}" $<TARGET_OBJECTS:getmedia-quickjs>
+  )
+  target_include_directories(${target} PRIVATE "${GETMEDIA_QUICKJS_SOURCE}")
+  if(UNIX)
+    target_link_libraries(${target} PRIVATE m)
+  endif()
   target_link_libraries(
     ${target}
     PRIVATE
@@ -189,6 +245,7 @@ if(GETMEDIA_BUILD_SHARED)
   generate_export_header(
     liblibgetmedia
     BASE_NAME GETMEDIA
+    EXPORT_MACRO_NAME GETMEDIA_API
     EXPORT_FILE_NAME "${PROJECT_BINARY_DIR}/generated/libgetmedia/export.h")
   set(getmedia_extra_exports)
   list(
@@ -224,6 +281,13 @@ if(GETMEDIA_BUILD_SHARED)
     getmedia_media_format_count
     getmedia_media_format_url
     getmedia_media_format_transport
+    getmedia_media_format_id
+    getmedia_media_format_mime_type
+    getmedia_media_format_codecs
+    getmedia_media_format_kind
+    getmedia_media_format_width
+    getmedia_media_format_height
+    getmedia_media_format_bitrate
     getmedia_media_release
     getmedia_download_options_init
     getmedia_download_metadata_init
@@ -262,6 +326,7 @@ if(GETMEDIA_BUILD_STATIC)
     generate_export_header(
       liblibgetmedia-static
       BASE_NAME GETMEDIA
+      EXPORT_MACRO_NAME GETMEDIA_API
       EXPORT_FILE_NAME "${PROJECT_BINARY_DIR}/generated/libgetmedia/export.h")
   endif()
 endif()
@@ -293,15 +358,66 @@ else()
 endif()
 
 if(GETMEDIA_BUILD_CLI)
-  add_executable(libgetmedia src/cli/main.cpp)
+  if(NOT EXISTS
+     "${PROJECT_SOURCE_DIR}/deps/cpp-yyjson/include/cpp_yyjson_schema.hpp")
+    message(
+      FATAL_ERROR
+        "Initialize the cpp-yyjson submodule: git submodule update --init deps/cpp-yyjson"
+    )
+  endif()
+  add_executable(
+    libgetmedia
+    src/cli/main.cpp
+    src/cli/format_selection.cpp
+    src/cli/json_output.cpp
+    src/cli/youtube_oauth.cpp
+    src/cli/oauth_crypto.cpp
+    src/cli/oauth_loopback.cpp
+    src/cli/oauth_store.cpp
+    $<TARGET_OBJECTS:getmedia-yyjson>)
   getmedia_configure_target(libgetmedia)
+  target_compile_features(libgetmedia PRIVATE cxx_std_20)
+  target_compile_definitions(libgetmedia PRIVATE CPPYYJSON_USE_BUNDLED_YYJSON=0)
+  target_include_directories(
+    libgetmedia
+    SYSTEM
+    PRIVATE
+      "${PROJECT_SOURCE_DIR}/deps/cpp-yyjson/include"
+      "${GETMEDIA_YYJSON_SOURCE}/src")
   set_target_properties(
     libgetmedia
     PROPERTIES OUTPUT_NAME "${GETMEDIA_CLI_NAME}")
   target_link_libraries(
     libgetmedia
-    PRIVATE ${cli_library} PkgConfig::GETMEDIA_UV)
+    PRIVATE ${cli_library} PkgConfig::GETMEDIA_UV PkgConfig::GETMEDIA_CURL)
+  if(WIN32)
+    set(getmedia_oauth_platform_libraries bcrypt advapi32 ws2_32 shell32)
+  elseif(APPLE)
+    find_library(GETMEDIA_SECURITY_FRAMEWORK Security REQUIRED)
+    find_library(GETMEDIA_COREFOUNDATION_FRAMEWORK CoreFoundation REQUIRED)
+    set(getmedia_oauth_platform_libraries "${GETMEDIA_SECURITY_FRAMEWORK}"
+        "${GETMEDIA_COREFOUNDATION_FRAMEWORK}")
+  else()
+    find_package(OpenSSL REQUIRED COMPONENTS Crypto)
+    pkg_check_modules(GETMEDIA_SECRET REQUIRED IMPORTED_TARGET libsecret-1)
+    set(getmedia_oauth_platform_libraries OpenSSL::Crypto
+        PkgConfig::GETMEDIA_SECRET)
+  endif()
+  target_link_libraries(
+    libgetmedia
+    PRIVATE ${getmedia_oauth_platform_libraries})
+  if(GETMEDIA_ENABLE_FFMPEG)
+    target_compile_definitions(libgetmedia PRIVATE GETMEDIA_CLI_FFMPEG=1)
+  endif()
   install(TARGETS libgetmedia RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+  install(
+    FILES "${PROJECT_SOURCE_DIR}/deps/cpp-yyjson/LICENSE"
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/libgetmedia"
+    RENAME cpp-yyjson-LICENSE)
+  install(
+    FILES "${PROJECT_SOURCE_DIR}/deps/cpp-yyjson/LICENSE-xjb"
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/libgetmedia"
+    RENAME cpp-yyjson-LICENSE-xjb)
 endif()
 
 if(GETMEDIA_BUILD_TESTS)
@@ -309,30 +425,59 @@ if(GETMEDIA_BUILD_TESTS)
   find_package(Python3 3.11 REQUIRED COMPONENTS Interpreter)
 endif()
 if(GETMEDIA_BUILD_TESTS)
-  add_executable(getmedia-recast-test tests/unit/recast_cleanup.c)
+  include(cmake/Testing.cmake)
+  add_executable(
+    libgetmedia-catch
+    tests/unit/tests.cpp
+    tests/unit/test.c
+    tests/unit/hls_playlist.c
+    tests/unit/dash_manifest.c
+    tests/unit/recast_cleanup.c
+    tests/unit/youtube.c
+    tests/unit/youtube_js.c
+    tests/unit/youtube_subject.c
+    tests/unit/format_selection.cpp
+    src/cli/format_selection.cpp
+    src/media/hls/playlist.c
+    src/media/dash/manifest.c
+    src/extractors/youtube_js.c
+    "${_ejs_c}"
+    $<TARGET_OBJECTS:getmedia-quickjs>
+    $<TARGET_OBJECTS:getmedia-yyjson>)
+  getmedia_configure_catch(libgetmedia-catch)
   target_include_directories(
-    getmedia-recast-test
-    PRIVATE "${PROJECT_SOURCE_DIR}/deps/recast/include")
-  getmedia_configure_target(getmedia-recast-test)
+    libgetmedia-catch
+    PRIVATE
+      "${PROJECT_SOURCE_DIR}/include" "${PROJECT_BINARY_DIR}/generated"
+      "${PROJECT_SOURCE_DIR}/deps/recast/include"
+      "${GETMEDIA_YYJSON_SOURCE}/src" "${GETMEDIA_QUICKJS_SOURCE}")
+  target_compile_definitions(libgetmedia-catch PRIVATE _CRT_SECURE_NO_WARNINGS)
+  target_link_libraries(
+    libgetmedia-catch
+    PRIVATE
+      PkgConfig::GETMEDIA_CURL PkgConfig::GETMEDIA_UV PkgConfig::GETMEDIA_XML)
+  if(GETMEDIA_BUILD_CLI)
+    target_sources(
+      libgetmedia-catch
+      PRIVATE
+        tests/unit/oauth.cpp src/cli/oauth_crypto.cpp src/cli/oauth_loopback.cpp
+        src/cli/oauth_store.cpp)
+    target_link_libraries(
+      libgetmedia-catch
+      PRIVATE ${getmedia_oauth_platform_libraries})
+  endif()
+  if(UNIX)
+    target_compile_definitions(libgetmedia-catch PRIVATE _GNU_SOURCE)
+    target_link_libraries(libgetmedia-catch PRIVATE m)
+  endif()
   set_source_files_properties(
     tests/unit/recast_cleanup.c
     PROPERTIES
       COMPILE_OPTIONS
       "$<$<C_COMPILER_ID:Clang,AppleClang>:-Wno-gnu-statement-expression>;$<$<C_COMPILER_ID:GNU>:-Wno-pedantic>"
   )
-  recast_targets(getmedia-recast-test)
-  add_test(NAME recast-cleanup COMMAND getmedia-recast-test)
-  add_executable(getmedia-hls-test tests/unit/hls_playlist.c
-                 src/media/hls/playlist.c)
-  getmedia_configure_target(getmedia-hls-test)
-  add_test(NAME hls-playlist COMMAND getmedia-hls-test)
-  add_executable(getmedia-dash-test tests/unit/dash_manifest.c
-                 src/media/dash/manifest.c src/media/hls/playlist.c)
-  getmedia_configure_target(getmedia-dash-test)
-  target_link_libraries(
-    getmedia-dash-test
-    PRIVATE PkgConfig::GETMEDIA_CURL PkgConfig::GETMEDIA_XML)
-  add_test(NAME dash-manifest COMMAND getmedia-dash-test)
+  recast_targets(libgetmedia-catch)
+  catch_discover_tests(libgetmedia-catch DISCOVERY_MODE PRE_TEST)
   add_executable(getmedia-http-test tests/integration/http_transport.c
                  src/network/http/curl_uv.c)
   getmedia_configure_target(getmedia-http-test)
@@ -428,10 +573,6 @@ if(GETMEDIA_BUILD_TESTS)
         WARNING "ffmpeg/ffprobe not found; remux fixture test is unavailable")
     endif()
   endif()
-  add_executable(libgetmedia-test tests/unit/test.c)
-  getmedia_configure_target(libgetmedia-test)
-  target_link_libraries(libgetmedia-test PRIVATE ${default_library})
-  add_test(NAME native COMMAND libgetmedia-test)
   add_test(
     NAME release-safety
     COMMAND
@@ -483,7 +624,7 @@ if(GETMEDIA_ENABLE_FFMPEG)
     FILES include/getmedia/remux.h
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/getmedia)
 endif()
-set(GETMEDIA_PC_DEPENDENCIES "libcurl >= 7.85.0, libuv, libxml-2.0")
+set(GETMEDIA_PC_DEPENDENCIES "libcurl >= 7.85.0, libuv >= 1.34.0, libxml-2.0")
 if(GETMEDIA_ENABLE_FFMPEG)
   string(APPEND GETMEDIA_PC_DEPENDENCIES
          ", libavformat, libavcodec, libavutil, libswresample")
@@ -492,6 +633,17 @@ set(GETMEDIA_PC_PRIVATE_REQUIRES "Requires.private: ${GETMEDIA_PC_DEPENDENCIES}"
 )
 install(
   FILES LICENSE NOTICE
+  DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/libgetmedia")
+install(
+  FILES "${GETMEDIA_QUICKJS_SOURCE}/LICENSE"
+  DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/libgetmedia"
+  RENAME quickjs-LICENSE)
+install(
+  FILES "${GETMEDIA_EJS_ROOT}/yt_dlp_ejs-0.9.0.dist-info/licenses/LICENSE"
+  DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/libgetmedia"
+  RENAME yt-dlp-ejs-LICENSE)
+install(
+  FILES "${PROJECT_BINARY_DIR}/yt-dlp-ejs-bundled-NOTICE"
   DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/libgetmedia")
 install(
   FILES "${PROJECT_BINARY_DIR}/generated/libgetmedia/export.h"
@@ -514,9 +666,13 @@ install(
   DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/libgetmedia")
 set(GETMEDIA_PC_LIBRARY "${GETMEDIA_LIBRARY_NAME}")
 set(GETMEDIA_PC_CFLAGS "")
+set(GETMEDIA_PC_SYSTEM_LIBS "")
 if(NOT GETMEDIA_BUILD_SHARED)
   set(GETMEDIA_PC_PRIVATE_REQUIRES "Requires: ${GETMEDIA_PC_DEPENDENCIES}")
   set(GETMEDIA_PC_CFLAGS "-DGETMEDIA_STATIC_DEFINE")
+  if(UNIX)
+    set(GETMEDIA_PC_SYSTEM_LIBS "-lm")
+  endif()
   if(WIN32)
     string(APPEND GETMEDIA_PC_LIBRARY "-static")
   endif()
@@ -530,6 +686,9 @@ install(
 if(GETMEDIA_BUILD_STATIC AND GETMEDIA_BUILD_SHARED)
   set(GETMEDIA_PC_PRIVATE_REQUIRES "Requires: ${GETMEDIA_PC_DEPENDENCIES}")
   set(GETMEDIA_PC_CFLAGS "-DGETMEDIA_STATIC_DEFINE")
+  if(UNIX)
+    set(GETMEDIA_PC_SYSTEM_LIBS "-lm")
+  endif()
   if(WIN32)
     string(APPEND GETMEDIA_PC_LIBRARY "-static")
   endif()
