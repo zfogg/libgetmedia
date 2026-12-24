@@ -1,5 +1,4 @@
-#ifndef GETMEDIA_INTERNAL_HLS_DOWNLOAD_H
-#define GETMEDIA_INTERNAL_HLS_DOWNLOAD_H
+#pragma once
 
 #include "../../runtime/runtime.h"
 #include "playlist.h"
@@ -27,5 +26,3 @@ int gm_hls_download_read(gm_hls_download *download, void *buffer, size_t size,
 void gm_hls_download_cancel(gm_hls_download *download);
 
 void gm_hls_download_close(gm_hls_download *download);
-
-#endif

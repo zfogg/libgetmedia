@@ -1,5 +1,4 @@
-#ifndef GETMEDIA_INTERNAL_CONTEXT_H
-#define GETMEDIA_INTERNAL_CONTEXT_H
+#pragma once
 
 #include "../runtime/runtime.h"
 #include <getmedia/stream.h>
@@ -24,5 +23,3 @@ getmedia_stream_status gm_fetch_youtube_post(getmedia_context *context,
                                              uint32_t timeout_ms, size_t limit,
                                              unsigned char **data,
                                              size_t *length);
-
-#endif

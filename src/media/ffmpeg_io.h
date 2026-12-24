@@ -1,5 +1,4 @@
-#ifndef GETMEDIA_INTERNAL_FFMPEG_IO_H
-#define GETMEDIA_INTERNAL_FFMPEG_IO_H
+#pragma once
 
 #include <errno.h>
 #include <fcntl.h>
@@ -109,5 +108,3 @@ static void free_io(AVIOContext **io) {
     avio_context_free(io);
   }
 }
-
-#endif

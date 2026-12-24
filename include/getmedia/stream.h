@@ -1,5 +1,4 @@
-#ifndef GETMEDIA_EXPERIMENTAL_STREAM_H
-#define GETMEDIA_EXPERIMENTAL_STREAM_H
+#pragma once
 
 #include <libgetmedia/export.h>
 #include <stddef.h>
@@ -153,5 +152,4 @@ GETMEDIA_API void getmedia_dash_stream_close(getmedia_dash_stream *stream);
 
 #ifdef __cplusplus
 }
-#endif
 #endif

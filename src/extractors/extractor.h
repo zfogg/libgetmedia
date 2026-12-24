@@ -1,5 +1,4 @@
-#ifndef GETMEDIA_INTERNAL_EXTRACTOR_H
-#define GETMEDIA_INTERNAL_EXTRACTOR_H
+#pragma once
 
 #include <getmedia/stream.h>
 #include <stddef.h>
@@ -54,4 +53,3 @@ extern const gm_extractor gm_peertube_extractor;
 extern const gm_extractor gm_youtube_extractor;
 
 extern const gm_extractor gm_generic_extractor;
-#endif

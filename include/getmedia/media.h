@@ -1,5 +1,4 @@
-#ifndef GETMEDIA_EXPERIMENTAL_MEDIA_H
-#define GETMEDIA_EXPERIMENTAL_MEDIA_H
+#pragma once
 
 #include <getmedia/stream.h>
 
@@ -81,5 +80,4 @@ GETMEDIA_API void getmedia_media_release(getmedia_media *media);
 
 #ifdef __cplusplus
 }
-#endif
 #endif

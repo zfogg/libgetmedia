@@ -1,5 +1,4 @@
-#ifndef GETMEDIA_INTERNAL_CURL_UV_H
-#define GETMEDIA_INTERNAL_CURL_UV_H
+#pragma once
 
 #include <curl/curl.h>
 #include <stddef.h>
@@ -69,5 +68,3 @@ void gm_http_cancel(gm_http_request *request);
 int gm_http_resume(gm_http_request *request);
 
 void gm_http_close(gm_http *http, gm_http_closed_fn closed, void *user);
-
-#endif

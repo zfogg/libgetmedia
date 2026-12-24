@@ -1,5 +1,4 @@
-#ifndef GETMEDIA_EXPERIMENTAL_REMUX_H
-#define GETMEDIA_EXPERIMENTAL_REMUX_H
+#pragma once
 
 #include <getmedia/stream.h>
 
@@ -39,5 +38,4 @@ GETMEDIA_API getmedia_stream_status getmedia_convert_audio_to_wav(
 
 #ifdef __cplusplus
 }
-#endif
 #endif

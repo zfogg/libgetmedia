@@ -1,5 +1,4 @@
-#ifndef GETMEDIA_INTERNAL_RUNTIME_H
-#define GETMEDIA_INTERNAL_RUNTIME_H
+#pragma once
 
 #include <curl/curl.h>
 #include <stddef.h>
@@ -82,5 +81,3 @@ void gm_stream_close(gm_stream *stream);
  * racing with close must hold its own runtime reference; it is rejected once
  * shutdown starts. Retained task handles remain releasable. */
 int gm_runtime_close(gm_runtime *runtime);
-
-#endif

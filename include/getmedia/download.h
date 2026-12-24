@@ -1,5 +1,4 @@
-#ifndef GETMEDIA_EXPERIMENTAL_DOWNLOAD_H
-#define GETMEDIA_EXPERIMENTAL_DOWNLOAD_H
+#pragma once
 
 #include <getmedia/media.h>
 
@@ -99,5 +98,4 @@ GETMEDIA_API getmedia_stream_status getmedia_download_checkpoint_file(
 
 #ifdef __cplusplus
 }
-#endif
 #endif
