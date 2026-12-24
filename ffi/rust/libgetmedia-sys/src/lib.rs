@@ -163,3 +163,78 @@ extern "C" {
 extern "C" {
     pub fn getmedia_version() -> *const c_char;
 }
+
+#[repr(C)]
+pub struct ReaderHandle {
+    _private: [u8; 0],
+}
+#[repr(C)]
+pub struct ReaderItemHandle {
+    _private: [u8; 0],
+}
+#[repr(C)]
+pub struct ReaderOptions {
+    pub struct_size: u32,
+    pub transport: u32,
+    pub video: u32,
+    pub audio: u32,
+    pub timeout_ms: u32,
+    pub parallelism: u32,
+    pub max_segment_bytes: usize,
+    pub representation_id: *const c_char,
+    pub audio_url: *const c_char,
+    pub audio_transport: u32,
+    pub audio_representation_id: *const c_char,
+    pub video_track: i32,
+    pub audio_track: i32,
+}
+#[repr(C)]
+pub struct ReaderItemInfo {
+    pub struct_size: u32,
+    pub kind: u32,
+    pub media_kind: u32,
+    pub track_index: u32,
+    pub source_index: u32,
+    pub pts_us: i64,
+    pub dts_us: i64,
+    pub duration_us: i64,
+    pub has_pts: u32,
+    pub has_dts: u32,
+    pub has_duration: u32,
+    pub keyframe: u32,
+    pub width: u32,
+    pub height: u32,
+    pub sample_rate: u32,
+    pub channels: u32,
+    pub samples: u32,
+    pub plane_count: u32,
+    pub codec: *const c_char,
+    pub format: *const c_char,
+    pub channel_layout: *const c_char,
+    pub codec_extra: *const u8,
+    pub codec_extra_size: usize,
+}
+extern "C" {
+    pub fn getmedia_reader_options_init(options: *mut ReaderOptions);
+    pub fn getmedia_reader_open(
+        context: *mut ContextHandle,
+        url: *const c_char,
+        options: *const ReaderOptions,
+        out: *mut *mut ReaderHandle,
+    ) -> c_int;
+    pub fn getmedia_reader_next(
+        reader: *mut ReaderHandle,
+        out: *mut *mut ReaderItemHandle,
+    ) -> c_int;
+    pub fn getmedia_reader_cancel(reader: *mut ReaderHandle);
+    pub fn getmedia_reader_close(reader: *mut ReaderHandle);
+    pub fn getmedia_item_get_info(item: *const ReaderItemHandle, out: *mut ReaderItemInfo)
+        -> c_int;
+    pub fn getmedia_item_plane(
+        item: *const ReaderItemHandle,
+        index: u32,
+        size: *mut usize,
+        stride: *mut c_int,
+    ) -> *const u8;
+    pub fn getmedia_item_release(item: *mut ReaderItemHandle);
+}

@@ -67,7 +67,7 @@ unsafe extern "C" fn report_progress(written: u64, user: *mut std::ffi::c_void) 
 }
 
 /// Owns a native runtime. Dropping it cancels and drains active streams.
-pub struct Client(NonNull<sys::ContextHandle>);
+pub struct Client(pub(crate) NonNull<sys::ContextHandle>);
 // The native runtime permits a context to be moved between caller threads;
 // this type is not Sync and close is serialized with calls through &self.
 unsafe impl Send for Client {}

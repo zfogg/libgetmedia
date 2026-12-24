@@ -8,9 +8,12 @@ from dataclasses import dataclass
 from enum import IntEnum
 import os
 import threading
-from typing import Callable, Self
+from typing import TYPE_CHECKING, Callable, Self
 
 from . import NativeError, _load_library
+
+if TYPE_CHECKING:
+    from .reader import Reader
 
 
 class StreamError(NativeError):
@@ -221,6 +224,43 @@ def _check(status: int) -> None:
 
 class Client:
     """Own a native runtime. Use a context manager or explicitly call close()."""
+
+    def open_reader(
+        self,
+        url: str,
+        *,
+        video: int = 1,
+        audio: int = 1,
+        transport: FormatTransport = FormatTransport.DIRECT,
+        representation_id: str | None = None,
+        audio_url: str | None = None,
+        audio_transport: FormatTransport = FormatTransport.DIRECT,
+        audio_representation_id: str | None = None,
+        video_track: int = -1,
+        audio_track: int = -1,
+        timeout_ms: int = 30000,
+        parallelism: int = 2,
+        max_segment_bytes: int = 4 * 1024 * 1024,
+    ) -> Reader:
+        """Open a pull reader for demuxed packets or decoded media frames."""
+        from .reader import open_reader
+
+        return open_reader(
+            self,
+            url,
+            video=video,
+            audio=audio,
+            transport=transport,
+            representation_id=representation_id,
+            audio_url=audio_url,
+            audio_transport=audio_transport,
+            audio_representation_id=audio_representation_id,
+            video_track=video_track,
+            audio_track=audio_track,
+            timeout_ms=timeout_ms,
+            parallelism=parallelism,
+            max_segment_bytes=max_segment_bytes,
+        )
 
     def probe_download(self, url: str, *, timeout_ms: int = 0) -> DownloadMetadata:
         """Discover metadata before creating a partial file and save it with that file."""

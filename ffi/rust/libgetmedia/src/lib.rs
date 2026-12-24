@@ -4,9 +4,13 @@ use std::ffi::CStr;
 
 #[cfg(feature = "ffmpeg")]
 mod ffmpeg;
+mod reader;
 mod stream;
 #[cfg(feature = "ffmpeg")]
 pub use ffmpeg::{convert_audio_to_wav, merge_files, remux_file};
+pub use reader::{
+    Reader, ReaderCancel, ReaderItem, ReaderItemKind, ReaderMode, ReaderOptions, ReaderPlane,
+};
 pub use stream::{
     Client, DownloadMetadata, DownloadOptions, DownloadTransport, SeekableStream, Stream,
     StreamError,

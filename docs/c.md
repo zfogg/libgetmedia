@@ -16,3 +16,30 @@ A successful `getmedia_extract_url` can return a playlist snapshot. Check
 snapshot and can be passed to `getmedia_extract_url` to obtain its formats.
 The playlist snapshot owns those URLs until `getmedia_media_release`; repeated
 entries remain repeated, and an empty playlist has zero entries.
+
+## Pulling packets and frames
+
+Include `getmedia/reader.h` and initialize `getmedia_reader_options`. Select
+`GETMEDIA_READER_ENCODED`, `GETMEDIA_READER_DECODED`, or
+`GETMEDIA_READER_DISABLED` independently for audio and video. Open a selected
+transport URL with `getmedia_reader_open`, or pass indexes from a media snapshot
+to `getmedia_reader_open_media`. Use the same index for both tracks when the
+format contains both; use `GETMEDIA_READER_NO_TRACK` to omit a track. Set
+`audio_url` when the tracks come from separate URLs.
+
+Call `getmedia_reader_next` until it returns `GETMEDIA_STREAM_EOF`. Format
+items describe a track before its packets or frames and when decoded format
+changes. Each returned item owns its views until `getmedia_item_release`, even
+after the reader and context close. Packet bytes use plane zero. Frame planes
+include byte lengths and signed strides; negative video strides point to the
+first logical row. Audio frames contain blocks of samples in the named sample
+format and channel layout. Timestamps are microseconds, with explicit validity
+flags. Separate sources are interleaved by their available DTS or PTS; missing
+timestamps prevent interleaving and return `UNSUPPORTED`.
+
+Only one caller may read a reader at a time. `getmedia_reader_cancel` may run
+concurrently with `next` and wakes blocked reads; serialize `close` against
+both. FFmpeg support must be enabled at build time. Direct sources with strong
+ETags and valid range support are seekable; other sources are non-seekable and
+containers requiring unavailable seeks fail. HLS and DASH inherit the
+limitations documented in `getmedia/stream.h`, including no encrypted media.

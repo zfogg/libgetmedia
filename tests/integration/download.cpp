@@ -121,7 +121,7 @@ TEST_CASE("Download API writes and resumes files", "[integration]") {
   REQUIRE(snprintf(url, sizeof(url), "%sresume-good", argv[1]) <
           (int)sizeof(url));
   REQUIRE(put(argv[2], "direct"));
-  p = (progress){0};
+  p = {};
   REQUIRE(getmedia_download_resume_file(context, url, argv[2], argv[2], 20,
                                         "\"version1\"",
                                         &options) == GETMEDIA_STREAM_OK);
@@ -134,7 +134,7 @@ TEST_CASE("Download API writes and resumes files", "[integration]") {
     REQUIRE(snprintf(url, sizeof(url), "%s%s", argv[1], bad_resume[i]) <
             (int)sizeof(url));
     REQUIRE(put(argv[2], "direct"));
-    p = (progress){0};
+    p = {};
     REQUIRE(getmedia_download_resume_file(context, url, argv[2], argv[2], 20,
                                           "\"version1\"", &options) ==
             GETMEDIA_STREAM_NETWORK_ERROR);
@@ -142,7 +142,8 @@ TEST_CASE("Download API writes and resumes files", "[integration]") {
   }
   REQUIRE(snprintf(url, sizeof(url), "%sresume-good", argv[1]) <
           (int)sizeof(url));
-  p = (progress){.cancel = 1};
+  p = {};
+  p.cancel = 1;
   REQUIRE(getmedia_download_resume_file(context, url, argv[2], argv[2], 20,
                                         "\"version1\"",
                                         &options) == GETMEDIA_STREAM_CANCELLED);
@@ -152,19 +153,21 @@ TEST_CASE("Download API writes and resumes files", "[integration]") {
           GETMEDIA_STREAM_INVALID_ARGUMENT);
   REQUIRE(snprintf(url, sizeof(url), "%sdirect", argv[1]) < (int)sizeof(url));
   sink_buffer sink = {};
-  p = (progress){0};
+  p = {};
   REQUIRE(getmedia_download_to_sink(context, url, &options, collect, &sink) ==
           GETMEDIA_STREAM_OK);
   REQUIRE(sink_equals(&sink, "direct media payload"));
   REQUIRE(p.last == sink.length);
-  sink = (sink_buffer){.fail = 1};
-  p = (progress){0};
+  sink = {};
+  sink.fail = 1;
+  p = {};
   REQUIRE(getmedia_download_to_sink(context, url, &options, collect, &sink) ==
           GETMEDIA_STREAM_IO_ERROR);
   REQUIRE(!p.calls);
   REQUIRE(!sink.length);
-  sink = (sink_buffer){0};
-  p = (progress){.cancel = 1};
+  sink = {};
+  p = {};
+  p.cancel = 1;
   REQUIRE(getmedia_download_to_sink(context, url, &options, collect, &sink) ==
           GETMEDIA_STREAM_CANCELLED);
   REQUIRE(p.calls == 1);
@@ -172,14 +175,15 @@ TEST_CASE("Download API writes and resumes files", "[integration]") {
   REQUIRE(getmedia_download_to_sink(context, url, &options, NULL, &sink) ==
           GETMEDIA_STREAM_INVALID_ARGUMENT);
   REQUIRE(put(argv[2], "keep"));
-  p = (progress){.cancel = 1};
+  p = {};
+  p.cancel = 1;
   REQUIRE(getmedia_download_file(context, url, argv[2], &options) ==
           GETMEDIA_STREAM_CANCELLED);
   REQUIRE(equals(argv[2], "keep"));
   REQUIRE(p.calls == 1);
   REQUIRE(snprintf(url, sizeof(url), "%smissing", argv[1]) < (int)sizeof(url));
-  p = (progress){0};
-  sink = (sink_buffer){0};
+  p = {};
+  sink = {};
   REQUIRE(getmedia_download_to_sink(context, url, &options, collect, &sink) ==
           GETMEDIA_STREAM_NETWORK_ERROR);
   REQUIRE(!sink.length);
@@ -190,12 +194,12 @@ TEST_CASE("Download API writes and resumes files", "[integration]") {
   REQUIRE(snprintf(url, sizeof(url), "%slist.m3u8", argv[1]) <
           (int)sizeof(url));
   options.transport = GETMEDIA_FORMAT_HLS;
-  sink = (sink_buffer){0};
-  p = (progress){0};
+  sink = {};
+  p = {};
   REQUIRE(getmedia_download_to_sink(context, url, &options, collect, &sink) ==
           GETMEDIA_STREAM_OK);
   REQUIRE(sink_equals(&sink, "first-second-third"));
-  p = (progress){0};
+  p = {};
   REQUIRE(getmedia_download_file(context, url, argv[2], &options) ==
           GETMEDIA_STREAM_OK);
   REQUIRE(equals(argv[2], "first-second-third"));
@@ -203,13 +207,14 @@ TEST_CASE("Download API writes and resumes files", "[integration]") {
           (int)sizeof(url));
   options.transport = GETMEDIA_FORMAT_DIRECT;
   options.representation_id = NULL;
-  p = (progress){.cancel = 1};
+  p = {};
+  p.cancel = 1;
   REQUIRE(getmedia_download_checkpoint_file(context, url, argv[2], &options) ==
           GETMEDIA_STREAM_CANCELLED);
   REQUIRE(p.last > 0);
   REQUIRE(p.last < 150000);
   REQUIRE(equals(argv[2], "first-second-third"));
-  p = (progress){0};
+  p = {};
   REQUIRE(getmedia_download_checkpoint_file(context, url, argv[2], &options) ==
           GETMEDIA_STREAM_OK);
   REQUIRE(file_size(argv[2], 150000));
@@ -217,11 +222,12 @@ TEST_CASE("Download API writes and resumes files", "[integration]") {
   REQUIRE(put(argv[2], "keep"));
   REQUIRE(snprintf(url, sizeof(url), "%scheckpoint-full", argv[1]) <
           (int)sizeof(url));
-  p = (progress){.cancel_after = 150000};
+  p = {};
+  p.cancel_after = 150000;
   REQUIRE(getmedia_download_checkpoint_file(context, url, argv[2], &options) ==
           GETMEDIA_STREAM_CANCELLED);
   REQUIRE(equals(argv[2], "keep"));
-  p = (progress){0};
+  p = {};
   REQUIRE(getmedia_download_checkpoint_file(context, url, argv[2], &options) ==
           GETMEDIA_STREAM_OK);
   REQUIRE(file_size(argv[2], 150000));
@@ -233,12 +239,13 @@ TEST_CASE("Download API writes and resumes files", "[integration]") {
   REQUIRE(put(argv[2], "keep"));
   REQUIRE(snprintf(url, sizeof(url), "%scheckpoint-changing", argv[1]) <
           (int)sizeof(url));
-  p = (progress){.cancel = 1};
+  p = {};
+  p.cancel = 1;
   REQUIRE(getmedia_download_checkpoint_file(context, url, argv[2], &options) ==
           GETMEDIA_STREAM_CANCELLED);
   long checkpoint_size = (long)p.last;
   REQUIRE(checkpoint_size > 0);
-  p = (progress){0};
+  p = {};
   REQUIRE(getmedia_download_checkpoint_file(context, url, argv[2], &options) ==
           GETMEDIA_STREAM_NETWORK_ERROR);
   REQUIRE(equals(argv[2], "keep"));
@@ -310,19 +317,19 @@ TEST_CASE("Download API writes and resumes files", "[integration]") {
   options.transport = GETMEDIA_FORMAT_HLS;
   REQUIRE(snprintf(url, sizeof(url), "%scmaf.m3u8", argv[1]) <
           (int)sizeof(url));
-  p = (progress){0};
+  p = {};
   REQUIRE(getmedia_download_file(context, url, argv[2], &options) ==
           GETMEDIA_STREAM_OK);
   REQUIRE(equals(argv[2], "first-second-third"));
   REQUIRE(snprintf(url, sizeof(url), "%sranges.m3u8", argv[1]) <
           (int)sizeof(url));
-  p = (progress){0};
+  p = {};
   REQUIRE(getmedia_download_file(context, url, argv[2], &options) ==
           GETMEDIA_STREAM_OK);
   REQUIRE(equals(argv[2], "first-second-third"));
   REQUIRE(snprintf(url, sizeof(url), "%sbad-range.m3u8", argv[1]) <
           (int)sizeof(url));
-  p = (progress){0};
+  p = {};
   REQUIRE(getmedia_download_file(context, url, argv[2], &options) ==
           GETMEDIA_STREAM_NETWORK_ERROR);
   REQUIRE(equals(argv[2], "first-second-third"));
@@ -330,12 +337,12 @@ TEST_CASE("Download API writes and resumes files", "[integration]") {
           (int)sizeof(url));
   options.transport = GETMEDIA_FORMAT_DASH;
   options.representation_id = "video";
-  sink = (sink_buffer){0};
-  p = (progress){0};
+  sink = {};
+  p = {};
   REQUIRE(getmedia_download_to_sink(context, url, &options, collect, &sink) ==
           GETMEDIA_STREAM_OK);
   REQUIRE(sink_equals(&sink, "first-second-third"));
-  p = (progress){0};
+  p = {};
   REQUIRE(getmedia_download_file(context, url, argv[2], &options) ==
           GETMEDIA_STREAM_OK);
   REQUIRE(equals(argv[2], "first-second-third"));

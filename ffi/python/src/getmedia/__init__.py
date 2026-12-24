@@ -79,3 +79,5 @@ from .stream import (
     StreamError,
 )  # noqa: E402
 from .ffmpeg import convert_audio_to_wav, merge_files, remux_file  # noqa: E402
+
+from .reader import ItemKind, Reader, ReaderItem, ReaderMode, ReaderPlane  # noqa: E402
