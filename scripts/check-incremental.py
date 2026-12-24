@@ -26,7 +26,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="libgetmedia-incremental-") as temp:
         root = Path(temp) / "project"
         run("git", "clone", "--quiet", "--no-hardlinks", str(ROOT), str(root), cwd=ROOT)
-        run("git", "submodule", "update", "--init", "--recursive", cwd=root)
+        run("git", "submodule", "update", "--init", cwd=root)
         env = os.environ.copy()
         raplace = env.get("RAPLACE_EXECUTABLE")
         if not raplace:

@@ -10,3 +10,6 @@
 [submodule "deps/recast"]
 	path = deps/recast
 	url = https://github.com/zfogg/recast.git
+[submodule "deps/cpp-yyjson"]
+	path = deps/cpp-yyjson
+	url = https://github.com/yosh-matsuda/cpp-yyjson.git

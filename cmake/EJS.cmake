@@ -7,10 +7,6 @@ set(_ejs_hash "26645e3c6ef8cf9fe1ecd99fbbc56c4e2571ee00d0e405bf042b8ceeed55659b"
 file(MAKE_DIRECTORY "${_ejs_root}")
 file(LOCK "${_ejs_root}/populate.lock" GUARD FILE TIMEOUT 300)
 if(NOT EXISTS "${_ejs_wheel}")
-  if(GETMEDIA_OFFLINE)
-    message(
-      FATAL_ERROR "Pinned yt-dlp-ejs package is unavailable in offline mode")
-  endif()
   file(
     DOWNLOAD
     "https://files.pythonhosted.org/packages/96/5b/283da7401a1450e3da44781dc95c6877ffb66769094e4cccf2a3f5443a66/yt_dlp_ejs-0.9.0-py3-none-any.whl"

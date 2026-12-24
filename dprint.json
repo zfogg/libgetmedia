@@ -1,5 +1,5 @@
 {
-  "clangFormat": {},
+  "clangFormat": { "SeparateDefinitionBlocks": "Always" },
   "cmakefmt": {},
   "json": {},
   "markdown": {},

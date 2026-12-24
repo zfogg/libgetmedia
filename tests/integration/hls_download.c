@@ -11,11 +11,13 @@
       return 1;                                                                \
     }                                                                          \
   } while (0)
+
 typedef struct reader {
   gm_hls_download *download;
   int result;
   CURLcode error;
 } reader;
+
 static void read_wait(void *arg) {
   reader *r = arg;
   char byte;

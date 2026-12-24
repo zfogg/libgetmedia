@@ -26,3 +26,5 @@ build*/
 *.profraw
 *.profdata
 compile_commands.json
+google-cloud-info.txt
+google_cloud_info.txt

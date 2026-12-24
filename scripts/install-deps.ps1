@@ -44,7 +44,7 @@ if (-not (Get-Command $pkgConfig -ErrorAction SilentlyContinue)) { throw 'pkg-co
 if ($LASTEXITCODE -ne 0) { throw 'Install libcurl, libuv and libxml2 development packages and set PKG_CONFIG_PATH.' }
 git submodule init
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-git submodule update --recursive
+git submodule update
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 cmake -P (Join-Path $PSScriptRoot 'bootstrap-raplace.cmake')
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

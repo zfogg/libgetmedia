@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
 """Exercise curl's socket/timer integration against a local HTTP server."""
 
+import faulthandler
 import http.server
+
+from local_http import LocalHTTPServer
 import os
 import subprocess
 import sys
 import threading
 import time
 
+
+faulthandler.dump_traceback_later(20, repeat=True)
 
 second_started = threading.Event()
 live_lock = threading.Lock()
@@ -243,7 +248,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         pass
 
 
-with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+with LocalHTTPServer(("127.0.0.1", 0), Handler) as server:
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:

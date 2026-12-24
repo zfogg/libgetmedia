@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
 """Exercise atomic file downloads against a deterministic local server."""
 
+import faulthandler
 import http.server
+
+from local_http import LocalHTTPServer
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+
+faulthandler.dump_traceback_later(20, repeat=True)
 
 checkpoint_lock = threading.Lock()
 checkpoint_requests = {}
@@ -127,7 +132,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 
 with tempfile.TemporaryDirectory(prefix="getmedia-download-") as directory:
-    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+    with LocalHTTPServer(("127.0.0.1", 0), Handler) as server:
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:

@@ -50,9 +50,9 @@ fi
 if $ci; then
 	case "$(uname -s)" in
 	Linux)
-		if ! pkg-config --exists 'libcurl >= 7.85.0' 'libuv >= 1.34.0' libxml-2.0; then
+		if ! pkg-config --exists 'libcurl >= 7.85.0' 'libuv >= 1.34.0' libxml-2.0 libsecret-1 libcrypto; then
 			sudo apt-get update
-			sudo apt-get install -y pkg-config libcurl4-openssl-dev libuv1-dev libxml2-dev
+			sudo apt-get install -y pkg-config libcurl4-openssl-dev libuv1-dev libxml2-dev libsecret-1-dev libssl-dev
 		fi
 		;;
 	Darwin)
@@ -91,7 +91,7 @@ if ! $ci && ! command -v dprint >/dev/null 2>&1; then
 	exit 1
 fi
 git submodule init
-git submodule update --recursive
+git submodule update
 cmake -P scripts/bootstrap-raplace.cmake
 if [ "$hooks" = 1 ]; then sh scripts/install-git-hooks.sh; fi
 cmake --version

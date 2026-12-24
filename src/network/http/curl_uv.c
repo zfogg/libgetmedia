@@ -40,6 +40,7 @@ struct gm_http {
 
 static uv_once_t curl_once = UV_ONCE_INIT;
 static CURLcode curl_init_result;
+
 static void init_curl(void) {
   curl_init_result = curl_global_init(CURL_GLOBAL_DEFAULT);
 }
