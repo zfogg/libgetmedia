@@ -99,7 +99,7 @@ CFMutableDictionaryRef query(std::string_view id) {
   }
   CFDictionarySetValue(q, kSecClass, kSecClassGenericPassword);
   CFDictionarySetValue(q, kSecAttrService,
-                       CFSTR("org.zfogg.libgetmedia.youtube.oauth"));
+                       CFSTR("gg.zfo.libgetmedia.youtube.oauth"));
   CFDictionarySetValue(q, kSecAttrAccount, account);
   CFRelease(account);
   return q;
@@ -178,7 +178,7 @@ oauth_store_result oauth_store_remove(std::string_view client_id) {
 static const SecretSchema *schema() {
   static const SecretSchema s = [] {
     SecretSchema value{};
-    value.name = "org.zfogg.libgetmedia.youtube.oauth";
+    value.name = "gg.zfo.libgetmedia.youtube.oauth";
     value.flags = SECRET_SCHEMA_NONE;
     value.attributes[0].name = "client-id";
     value.attributes[0].type = SECRET_SCHEMA_ATTRIBUTE_STRING;
