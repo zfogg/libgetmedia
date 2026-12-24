@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise media CLI behavior against a deterministic local server."""
 
+import faulthandler
 import http.server
 import json
 import copy
@@ -9,6 +10,8 @@ import subprocess
 import sys
 import tempfile
 import threading
+
+faulthandler.dump_traceback_later(20, repeat=True)
 
 cli = sys.argv[1]
 

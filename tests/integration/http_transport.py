@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise curl's socket/timer integration against a local HTTP server."""
 
+import faulthandler
 import http.server
 import os
 import subprocess
@@ -8,6 +9,8 @@ import sys
 import threading
 import time
 
+
+faulthandler.dump_traceback_later(20, repeat=True)
 
 second_started = threading.Event()
 live_lock = threading.Lock()

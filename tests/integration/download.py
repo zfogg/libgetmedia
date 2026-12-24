@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise atomic file downloads against a deterministic local server."""
 
+import faulthandler
 import http.server
 from pathlib import Path
 import subprocess
@@ -8,6 +9,8 @@ import sys
 import tempfile
 import threading
 import time
+
+faulthandler.dump_traceback_later(20, repeat=True)
 
 checkpoint_lock = threading.Lock()
 checkpoint_requests = {}
