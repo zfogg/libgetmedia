@@ -1,5 +1,7 @@
 #define gm_youtube_extractor gm_youtube_test_extractor
+
 #define gm_youtube_js_solve gm_mock_youtube_js_solve
+
 #include "../../src/extractors/extractor.h"
 #include <getmedia/media.h>
 #include <stdio.h>
@@ -16,10 +18,12 @@ static int solver_calls;
 static int detailed;
 static const char *expected_url = "https://media.example/video.mp4";
 static int malicious_player;
+
 static int string_is(yyjson_val *value, const char *expected) {
   const char *actual = yyjson_get_str(value);
   return actual && !strcmp(actual, expected);
 }
+
 int gm_youtube_js_solve(const char *player, size_t player_size,
                         const char *requests, char **result) {
   (void)player;
@@ -50,6 +54,7 @@ int gm_youtube_js_solve(const char *player, size_t player_size,
   memcpy(*result, value, strlen(value) + 1);
   return 0;
 }
+
 static getmedia_stream_status fetch_limited(void *user, const char *url,
                                             size_t limit, unsigned char **data,
                                             size_t *length) {
@@ -71,6 +76,7 @@ static getmedia_stream_status fetch_limited(void *user, const char *url,
   memcpy(*data, value, *length);
   return GETMEDIA_STREAM_OK;
 }
+
 static getmedia_stream_status text(void *user, const char *value,
                                    int description) {
   (void)user;
@@ -78,6 +84,7 @@ static getmedia_stream_status text(void *user, const char *value,
     return GETMEDIA_STREAM_INTERNAL_ERROR;
   return GETMEDIA_STREAM_OK;
 }
+
 static getmedia_stream_status format(void *user, const char *url,
                                      int transport) {
   (void)user;
@@ -86,6 +93,7 @@ static getmedia_stream_status format(void *user, const char *url,
   ++emitted;
   return GETMEDIA_STREAM_OK;
 }
+
 static getmedia_stream_status
 format_detail(void *user, const char *url, int transport,
               const gm_extractor_format *details) {
@@ -107,6 +115,7 @@ format_detail(void *user, const char *url, int transport,
   ++detailed;
   return GETMEDIA_STREAM_OK;
 }
+
 static getmedia_stream_status post(void *user, const char *url,
                                    const char *body, const char *visitor,
                                    size_t limit, unsigned char **data,
@@ -163,6 +172,7 @@ static getmedia_stream_status post(void *user, const char *url,
   ++posted;
   return GETMEDIA_STREAM_OK;
 }
+
 int gm_test_youtube_extractor(void) {
   const gm_extractor *e = &gm_youtube_extractor;
   if (!e->match("https://www.youtube.com/watch?v=abcDEF123_-") ||

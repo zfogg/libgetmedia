@@ -39,34 +39,38 @@ typedef struct getmedia_download_metadata {
   char strong_etag[1025];
 } getmedia_download_metadata;
 
-GETMEDIA_EXPORT void
+GETMEDIA_API void
 getmedia_download_options_init(getmedia_download_options *options);
-GETMEDIA_EXPORT void
+
+GETMEDIA_API void
 getmedia_download_metadata_init(getmedia_download_metadata *metadata);
+
 /* Fetch one byte to discover a strong ETag and complete representation size.
  * The server must support byte ranges and return both headers. On failure the
  * output fields are cleared. Capture this before creating the partial file and
  * retain it with that file; probing again later does not prove old bytes match.
  * Context close must be serialized with this synchronous call. */
-GETMEDIA_EXPORT getmedia_stream_status getmedia_download_probe(
+GETMEDIA_API getmedia_stream_status getmedia_download_probe(
     getmedia_context *context, const char *url, uint32_t timeout_ms,
     getmedia_download_metadata *metadata);
+
 /* Deliver ordered direct, HLS or DASH bytes to a caller-owned sink without a
  * temporary file. Sink and progress callbacks execute synchronously on the
  * calling thread and must not destroy the context. The caller must serialize
  * context close with opening the operation. The sink owns any rollback of data
  * already accepted. */
-GETMEDIA_EXPORT getmedia_stream_status
+GETMEDIA_API getmedia_stream_status
 getmedia_download_to_sink(getmedia_context *context, const char *url,
                           const getmedia_download_options *options,
                           getmedia_download_sink_fn sink, void *sink_userdata);
+
 /* Synchronous bounded download. Path and URL are UTF-8. Writes to a unique
  * temporary file in the destination directory, then renames it over path on
  * success. Errors and callback cancellation remove the partial file and leave
  * any existing destination intact. A context close must be serialized with
  * opening the operation; callbacks must not destroy the context. HTTP
  * This entry point does not resume, mux or transcode. */
-GETMEDIA_EXPORT getmedia_stream_status getmedia_download_file(
+GETMEDIA_API getmedia_stream_status getmedia_download_file(
     getmedia_context *context, const char *url, const char *path,
     const getmedia_download_options *options);
 
@@ -78,7 +82,7 @@ GETMEDIA_EXPORT getmedia_stream_status getmedia_download_file(
  * never modified; output is replaced atomically only on success. The two paths
  * may be the same. Progress counts the partial prefix plus newly written bytes.
  * Only GETMEDIA_FORMAT_DIRECT is supported. */
-GETMEDIA_EXPORT getmedia_stream_status getmedia_download_resume_file(
+GETMEDIA_API getmedia_stream_status getmedia_download_resume_file(
     getmedia_context *context, const char *url, const char *partial_path,
     const char *output_path, uint64_t total_bytes, const char *strong_etag,
     const getmedia_download_options *options);
@@ -89,7 +93,7 @@ GETMEDIA_EXPORT getmedia_stream_status getmedia_download_resume_file(
  * must serialize operations on a given output and must not modify checkpoint
  * files. Existing unrelated or malformed checkpoint files are never replaced.
  * A successful download atomically replaces output_path. */
-GETMEDIA_EXPORT getmedia_stream_status getmedia_download_checkpoint_file(
+GETMEDIA_API getmedia_stream_status getmedia_download_checkpoint_file(
     getmedia_context *context, const char *url, const char *output_path,
     const getmedia_download_options *options);
 

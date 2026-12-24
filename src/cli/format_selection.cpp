@@ -4,6 +4,7 @@
 #include <limits>
 
 static constexpr size_t none = std::numeric_limits<size_t>::max();
+
 static bool better(const cli_format &candidate, const cli_format &current) {
   if (candidate.height != current.height)
     return candidate.height > current.height;
@@ -11,6 +12,7 @@ static bool better(const cli_format &candidate, const cli_format &current) {
     return candidate.width > current.width;
   return candidate.bitrate > current.bitrate;
 }
+
 static size_t select_one(const std::vector<cli_format> &formats,
                          std::string_view selector) {
   int kind = -1;
@@ -44,6 +46,7 @@ static size_t select_one(const std::vector<cli_format> &formats,
     return index - 1;
   return none;
 }
+
 bool cli_select_formats(const std::vector<cli_format> &formats,
                         std::string_view expression, cli_selection &out) {
   while (!expression.empty()) {

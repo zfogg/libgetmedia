@@ -10,17 +10,20 @@
       return 1;                                                                \
     }                                                                          \
   } while (0)
+
 typedef struct progress {
   uint64_t last;
   unsigned calls;
   int cancel;
   uint64_t cancel_after;
 } progress;
+
 typedef struct sink_buffer {
   char data[128];
   size_t length;
   int fail;
 } sink_buffer;
+
 static FILE *open_file(const char *path, const char *mode) {
 #ifdef _MSC_VER
   FILE *file = NULL;
@@ -29,6 +32,7 @@ static FILE *open_file(const char *path, const char *mode) {
   return fopen(path, mode);
 #endif
 }
+
 static getmedia_stream_status collect(const void *data, size_t size,
                                       void *user) {
   sink_buffer *sink = user;
@@ -38,10 +42,12 @@ static getmedia_stream_status collect(const void *data, size_t size,
   sink->length += size;
   return GETMEDIA_STREAM_OK;
 }
+
 static int sink_equals(const sink_buffer *sink, const char *expected) {
   return sink->length == strlen(expected) &&
          !memcmp(sink->data, expected, sink->length);
 }
+
 static int report(uint64_t written, void *user) {
   progress *p = user;
   if (written <= p->last)
@@ -50,6 +56,7 @@ static int report(uint64_t written, void *user) {
   ++p->calls;
   return !p->cancel && (!p->cancel_after || written < p->cancel_after);
 }
+
 static int put(const char *path, const char *text) {
   FILE *f = open_file(path, "wb");
   if (!f)
@@ -58,6 +65,7 @@ static int put(const char *path, const char *text) {
   int ok = fwrite(text, 1, size, f) == size;
   return fclose(f) == 0 && ok;
 }
+
 static int equals(const char *path, const char *text) {
   FILE *f = open_file(path, "rb");
   if (!f)
@@ -68,6 +76,7 @@ static int equals(const char *path, const char *text) {
   fclose(f);
   return ok;
 }
+
 static int file_size(const char *path, long expected) {
   FILE *f = open_file(path, "rb");
   if (!f)
@@ -76,6 +85,7 @@ static int file_size(const char *path, long expected) {
   fclose(f);
   return ok;
 }
+
 int main(int argc, char **argv) {
   CHECK(argc == 3);
   getmedia_context_options context_options;

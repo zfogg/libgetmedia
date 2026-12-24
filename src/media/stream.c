@@ -159,6 +159,7 @@ getmedia_stream_status gm_fetch_with_limit(getmedia_context *context,
   return fetch_with_limit(context, url, timeout_ms, limit, NULL, NULL, output,
                           size);
 }
+
 getmedia_stream_status gm_fetch_youtube_post(getmedia_context *context,
                                              const char *url, const char *body,
                                              const char *visitor,
@@ -354,9 +355,11 @@ getmedia_stream_status getmedia_dash_stream_read(getmedia_dash_stream *stream,
 void getmedia_dash_stream_retain(getmedia_dash_stream *stream) {
   getmedia_hls_stream_retain(stream);
 }
+
 void getmedia_dash_stream_release(getmedia_dash_stream *stream) {
   getmedia_hls_stream_release(stream);
 }
+
 void getmedia_dash_stream_close(getmedia_dash_stream *stream) {
   getmedia_hls_stream_close(stream);
 }

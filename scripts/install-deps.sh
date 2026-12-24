@@ -91,7 +91,7 @@ if ! $ci && ! command -v dprint >/dev/null 2>&1; then
 	exit 1
 fi
 git submodule init
-git submodule update --recursive
+git submodule update
 cmake -P scripts/bootstrap-raplace.cmake
 if [ "$hooks" = 1 ]; then sh scripts/install-git-hooks.sh; fi
 cmake --version

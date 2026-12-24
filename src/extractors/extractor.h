@@ -50,6 +50,8 @@ typedef struct gm_extractor {
 } gm_extractor;
 
 extern const gm_extractor gm_peertube_extractor;
+
 extern const gm_extractor gm_youtube_extractor;
+
 extern const gm_extractor gm_generic_extractor;
 #endif

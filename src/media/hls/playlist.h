@@ -36,6 +36,7 @@ typedef enum getmedia_hls_status {
 getmedia_hls_status getmedia_hls_parse(const char *data, size_t length,
                                        size_t max_segments,
                                        getmedia_hls_playlist **out);
+
 void getmedia_hls_playlist_free(getmedia_hls_playlist *playlist);
 
 /* Select the highest-bandwidth variant that does not reference separate audio

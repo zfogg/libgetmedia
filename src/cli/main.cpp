@@ -1,4 +1,5 @@
 #include "format_selection.h"
+#include "json_output.h"
 #include <getmedia/download.h>
 #ifdef GETMEDIA_CLI_FFMPEG
 #include <getmedia/remux.h>
@@ -11,6 +12,7 @@
 #include <charconv>
 #include <cstdio>
 #include <cstring>
+#include <exception>
 #include <fcntl.h>
 #include <filesystem>
 #include <memory>
@@ -28,6 +30,7 @@ static void help() {
       "  -o, --output PATH        Output path; %(title)s and %(ext)s "
       "supported\n"
       "  -J, --dump-single-json   Print metadata as JSON; do not download\n"
+      "  --dump-json-schema      Print the JSON output schema\n"
       "  -g, --get-url            Print the selected media URL\n"
       "  --skip-download          Extract metadata without downloading\n"
       "  --allow-private-network  Allow trusted local/private destinations\n"
@@ -36,28 +39,12 @@ static void help() {
       "  -h, --help               Show this help");
 }
 
-static void json_string(const char *value) {
-  if (!value) {
-    std::fputs("null", stdout);
-    return;
-  }
-  std::putchar('"');
-  for (const unsigned char *p = reinterpret_cast<const unsigned char *>(value);
-       *p; ++p) {
-    if (*p == '"' || *p == '\\')
-      std::printf("\\%c", *p);
-    else if (*p < 32)
-      std::printf("\\u%04x", static_cast<unsigned>(*p));
-    else
-      std::putchar(*p);
-  }
-  std::putchar('"');
-}
 static const char *transport_name(int transport) {
   return transport == GETMEDIA_FORMAT_HLS    ? "hls"
          : transport == GETMEDIA_FORMAT_DASH ? "dash"
                                              : "direct";
 }
+
 static void replace_all(std::string &text, std::string_view key,
                         std::string_view value) {
   size_t pos = 0;
@@ -66,6 +53,7 @@ static void replace_all(std::string &text, std::string_view key,
     pos += value.size();
   }
 }
+
 static std::string safe_title(const char *title) {
   std::string result = title && *title ? title : "media";
   for (char &c : result)
@@ -77,6 +65,7 @@ static std::string safe_title(const char *title) {
     result = "media";
   return result;
 }
+
 static std::string extension(const char *url, int transport) {
   if (transport == GETMEDIA_FORMAT_HLS)
     return "bin";
@@ -126,6 +115,7 @@ static void remove_temporary(const std::string &path) {
   uv_fs_unlink(nullptr, &request, path.c_str(), nullptr);
   uv_fs_req_cleanup(&request);
 }
+
 int main(int argc, char **argv) {
   bool list = false, json = false, get_url = false, skip = false,
        private_network = false, force = false;
@@ -150,6 +140,16 @@ int main(int argc, char **argv) {
     if (arg == "--version") {
       std::puts(getmedia_version());
       return 0;
+    }
+    if (arg == "--dump-json-schema") {
+      try {
+        std::puts(cli_media_json_schema().c_str());
+        return 0;
+      } catch (const std::exception &error) {
+        std::fprintf(stderr, "ERROR: cannot generate JSON schema: %s\n",
+                     error.what());
+        return 1;
+      }
     }
     if (arg == "-F" || arg == "--list-formats")
       list = true;
@@ -183,6 +183,12 @@ int main(int argc, char **argv) {
       return 2;
     } else
       urls.push_back(argv[i]);
+  }
+  if (json && (list || get_url)) {
+    std::fputs("ERROR: --dump-single-json cannot be combined with "
+               "--list-formats or --get-url\n",
+               stderr);
+    return 2;
   }
   if (urls.empty()) {
     help();
@@ -225,35 +231,13 @@ int main(int argc, char **argv) {
                          getmedia_media_format_bitrate(media.get(), i)});
     }
     if (json) {
-      std::fputs("{\"url\":", stdout);
-      json_string(getmedia_media_source_url(media.get()));
-      std::fputs(",\"title\":", stdout);
-      json_string(getmedia_media_title(media.get()));
-      std::fputs(",\"description\":", stdout);
-      json_string(getmedia_media_description(media.get()));
-      std::fputs(",\"formats\":[", stdout);
-      for (size_t i = 0; i < count; ++i) {
-        if (i)
-          std::putchar(',');
-        std::fputs("{\"format_id\":", stdout);
-        std::string id =
-            formats[i].id.empty() ? std::to_string(i + 1) : formats[i].id;
-        json_string(id.c_str());
-        std::fputs(",\"url\":", stdout);
-        json_string(getmedia_media_format_url(media.get(), i));
-        std::fputs(",\"mime_type\":", stdout);
-        json_string(formats[i].mime.empty() ? nullptr
-                                            : formats[i].mime.c_str());
-        std::printf(",\"width\":%u,\"height\":%u,\"bitrate\":%llu,\"kind\":%d",
-                    formats[i].width, formats[i].height,
-                    static_cast<unsigned long long>(formats[i].bitrate),
-                    formats[i].kind);
-        std::fputs(",\"protocol\":", stdout);
-        json_string(
-            transport_name(getmedia_media_format_transport(media.get(), i)));
-        std::putchar('}');
+      try {
+        std::puts(cli_media_json(media.get(), formats).c_str());
+      } catch (const std::exception &error) {
+        std::fprintf(stderr, "ERROR: cannot encode JSON: %s\n", error.what());
+        result = 1;
+        continue;
       }
-      std::puts("]}");
     }
     if (list) {
       std::puts("ID  KIND  RESOLUTION  BITRATE  PROTOCOL");

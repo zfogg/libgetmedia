@@ -11,16 +11,19 @@ extern const size_t gm_ejs_lib_size, gm_ejs_core_size;
 typedef struct budget {
   uint64_t deadline;
 } budget;
+
 static int interrupt(JSContext *ctx, void *opaque) {
   (void)ctx;
   return uv_hrtime() >= ((budget *)opaque)->deadline;
 }
+
 static int run_script(JSContext *ctx, const char *code, size_t size) {
   JSValue value = JS_Eval(ctx, code, size, "builtin.js", JS_EVAL_TYPE_GLOBAL);
   int failed = JS_IsException(value);
   JS_FreeValue(ctx, value);
   return failed ? -1 : 0;
 }
+
 static int solve_on_worker(const char *player, size_t player_size,
                            const char *requests_json, char **result) {
   JSRuntime *rt = JS_NewRuntime();
@@ -105,17 +108,21 @@ typedef struct solve_job {
   char *result;
   int status;
 } solve_job;
+
 static uv_once_t solver_once = UV_ONCE_INIT;
 static uv_mutex_t solver_mutex;
 static int solver_mutex_error;
+
 static void init_solver_mutex(void) {
   solver_mutex_error = uv_mutex_init(&solver_mutex);
 }
+
 static void solve_worker(void *opaque) {
   solve_job *job = opaque;
   job->status = solve_on_worker(job->player, job->player_size, job->requests,
                                 &job->result);
 }
+
 int gm_youtube_js_solve(const char *player, size_t player_size,
                         const char *requests_json, char **result) {
   if (!result)

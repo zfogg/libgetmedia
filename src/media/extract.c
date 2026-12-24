@@ -11,6 +11,7 @@ typedef struct format {
   uint32_t width, height;
   uint64_t bitrate;
 } format;
+
 struct getmedia_media {
   char *source, *title, *description;
   format *formats;
@@ -92,42 +93,55 @@ void getmedia_media_release(getmedia_media *media) {
   free(media->formats);
   free(media);
 }
+
 const char *getmedia_media_source_url(const getmedia_media *m) {
   return m ? m->source : NULL;
 }
+
 const char *getmedia_media_title(const getmedia_media *m) {
   return m ? m->title : NULL;
 }
+
 const char *getmedia_media_description(const getmedia_media *m) {
   return m ? m->description : NULL;
 }
+
 size_t getmedia_media_format_count(const getmedia_media *m) {
   return m ? m->count : 0;
 }
+
 const char *getmedia_media_format_url(const getmedia_media *m, size_t i) {
   return m && i < m->count ? m->formats[i].url : NULL;
 }
+
 int getmedia_media_format_transport(const getmedia_media *m, size_t i) {
   return m && i < m->count ? m->formats[i].transport : -1;
 }
+
 const char *getmedia_media_format_id(const getmedia_media *m, size_t i) {
   return m && i < m->count ? m->formats[i].id : NULL;
 }
+
 const char *getmedia_media_format_mime_type(const getmedia_media *m, size_t i) {
   return m && i < m->count ? m->formats[i].mime_type : NULL;
 }
+
 const char *getmedia_media_format_codecs(const getmedia_media *m, size_t i) {
   return m && i < m->count ? m->formats[i].codecs : NULL;
 }
+
 int getmedia_media_format_kind(const getmedia_media *m, size_t i) {
   return m && i < m->count ? m->formats[i].kind : GETMEDIA_FORMAT_KIND_UNKNOWN;
 }
+
 uint32_t getmedia_media_format_width(const getmedia_media *m, size_t i) {
   return m && i < m->count ? m->formats[i].width : 0;
 }
+
 uint32_t getmedia_media_format_height(const getmedia_media *m, size_t i) {
   return m && i < m->count ? m->formats[i].height : 0;
 }
+
 uint64_t getmedia_media_format_bitrate(const getmedia_media *m, size_t i) {
   return m && i < m->count ? m->formats[i].bitrate : 0;
 }
@@ -210,6 +224,7 @@ static getmedia_stream_status extractor_fetch(void *user, const char *url,
   extraction_call *call = user;
   return gm_fetch_bounded(call->context, url, call->timeout_ms, data, length);
 }
+
 static getmedia_stream_status
 extractor_fetch_limited(void *user, const char *url, size_t limit,
                         unsigned char **data, size_t *length) {
@@ -217,6 +232,7 @@ extractor_fetch_limited(void *user, const char *url, size_t limit,
   return gm_fetch_with_limit(call->context, url, call->timeout_ms, limit, data,
                              length);
 }
+
 static getmedia_stream_status
 extractor_youtube_post(void *user, const char *url, const char *body,
                        const char *visitor, size_t limit, unsigned char **data,
@@ -228,6 +244,7 @@ extractor_youtube_post(void *user, const char *url, const char *body,
   return gm_fetch_youtube_post(call->context, url, body, visitor,
                                call->timeout_ms, limit, data, length);
 }
+
 static getmedia_stream_status extractor_text(void *user, const char *value,
                                              int description) {
   extraction_call *call = user;
@@ -241,6 +258,7 @@ static getmedia_stream_status extractor_text(void *user, const char *value,
   *target = copy;
   return GETMEDIA_STREAM_OK;
 }
+
 static getmedia_stream_status extractor_format(void *user, const char *value,
                                                int transport) {
   extraction_call *call = user;
@@ -250,6 +268,7 @@ static getmedia_stream_status extractor_format(void *user, const char *value,
     return GETMEDIA_STREAM_INVALID_ARGUMENT;
   return add_format_kind(call->media, value, transport, NULL);
 }
+
 static getmedia_stream_status
 extractor_format_detail(void *user, const char *value, int transport,
                         const gm_extractor_format *details) {
@@ -260,6 +279,7 @@ extractor_format_detail(void *user, const char *value, int transport,
     return GETMEDIA_STREAM_INVALID_ARGUMENT;
   return add_format_kind(call->media, value, transport, details);
 }
+
 static const gm_extractor *const extractors[] = {
     &gm_youtube_extractor, &gm_peertube_extractor, &gm_generic_extractor};
 

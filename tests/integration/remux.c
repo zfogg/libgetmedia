@@ -9,6 +9,7 @@
       return 1;                                                                \
     }                                                                          \
   } while (0)
+
 static FILE *open_file(const char *path, const char *mode) {
 #ifdef _MSC_VER
   FILE *file = NULL;
@@ -17,6 +18,7 @@ static FILE *open_file(const char *path, const char *mode) {
   return fopen(path, mode);
 #endif
 }
+
 static int put(const char *path, const char *value) {
   FILE *f = open_file(path, "wb");
   if (!f)
@@ -25,6 +27,7 @@ static int put(const char *path, const char *value) {
   int ok = fwrite(value, 1, length, f) == length;
   return fclose(f) == 0 && ok;
 }
+
 static int equals(const char *path, const char *value) {
   FILE *f = open_file(path, "rb");
   if (!f)
@@ -35,10 +38,12 @@ static int equals(const char *path, const char *value) {
   fclose(f);
   return ok;
 }
+
 static int cancel(uint64_t packets, void *user) {
   *(uint64_t *)user = packets;
   return 0;
 }
+
 int main(int argc, char **argv) {
   CHECK(argc == 7);
   CHECK(put(argv[2], "keep"));

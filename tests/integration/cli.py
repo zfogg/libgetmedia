@@ -3,6 +3,7 @@
 
 import http.server
 import json
+import copy
 from pathlib import Path
 import subprocess
 import sys
@@ -30,6 +31,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             ).encode()
         elif self.path == "/page":
             body = b'<html><head><title>Test clip</title><meta property="og:video" content="/video.mp4"></head></html>'
+        elif self.path == "/escaped-page":
+            body = b'<html><head><meta property="og:title" content="Quote &quot; and backslash \\"></head><body><video src="/video.mp4"></video></body></html>'
         elif self.path == "/extensionless-page":
             body = b'<html><head><meta property="og:video" content="/extensionless"></head></html>'
         elif self.path == "/extensionless":
@@ -58,6 +61,54 @@ assert "Usage:" in run("--help").stdout
 assert run("--version").returncode == 0
 assert run("--nth", "10").returncode != 0
 assert run("-f", "", "https://example.com/a.mp4").returncode != 0
+assert run("-J", "-g", "https://example.com/a.mp4").returncode != 0
+assert run("-J", "-F", "https://example.com/a.mp4").returncode != 0
+schema_result = run("--dump-json-schema")
+assert schema_result.returncode == 0, schema_result.stderr
+schema = json.loads(schema_result.stdout)
+assert schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
+
+
+def conforms(value, spec):
+    if "$ref" in spec:
+        return conforms(value, schema["$defs"][spec["$ref"].split("/")[-1]])
+    if "enum" in spec and value not in spec["enum"]:
+        return False
+    kind = spec.get("type")
+    if kind == "object":
+        if not isinstance(value, dict):
+            return False
+        properties = spec.get("properties", {})
+        return (
+            all(key in value for key in spec.get("required", []))
+            and (
+                spec.get("additionalProperties", True)
+                or all(key in properties for key in value)
+            )
+            and all(
+                key not in properties or conforms(item, properties[key])
+                for key, item in value.items()
+            )
+        )
+    if kind == "array":
+        return (
+            isinstance(value, list)
+            and len(value) >= spec.get("minItems", 0)
+            and len(value) <= spec.get("maxItems", len(value))
+            and all(conforms(item, spec["items"]) for item in value)
+        )
+    if kind == "string":
+        return isinstance(value, str) and len(value) >= spec.get("minLength", 0)
+    if kind == "integer":
+        return (
+            isinstance(value, int)
+            and not isinstance(value, bool)
+            and value >= spec.get("minimum", value)
+            and value <= spec.get("maximum", value)
+        )
+    return True
+
+
 with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -68,6 +119,25 @@ with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
         result = run("--allow-private-network", "-J", page)
         assert result.returncode == 0, result.stderr
         data = json.loads(result.stdout)
+        assert conforms(data, schema)
+        assert data["formats"][0]["kind"] == "unknown"
+        assert data["formats"][0]["protocol"] == "direct"
+        assert "mime_type" not in data["formats"][0]
+        bad = copy.deepcopy(data)
+        bad["formats"][0]["kind"] = "unsupported"
+        assert not conforms(bad, schema)
+        bad = copy.deepcopy(data)
+        bad["formats"][0]["width"] = 0
+        assert not conforms(bad, schema)
+        escaped = run("--allow-private-network", "-J", base + "/escaped-page")
+        assert escaped.returncode == 0, escaped.stderr
+        escaped_data = json.loads(escaped.stdout)
+        assert escaped_data["title"] == 'Quote " and backslash \\'
+        assert conforms(escaped_data, schema)
+        multiple = run("--allow-private-network", "-J", page, base + "/escaped-page")
+        assert multiple.returncode == 0, multiple.stderr
+        objects = [json.loads(line) for line in multiple.stdout.splitlines()]
+        assert len(objects) == 2 and all(conforms(item, schema) for item in objects)
         assert (
             data["title"] == "Test clip"
             and data["formats"][0]["url"] == base + "/video.mp4"

@@ -202,6 +202,7 @@ typedef struct challenge_set {
   char n[64][257], sig[64][257];
   size_t n_count, sig_count;
 } challenge_set;
+
 static void add_challenge(char values[64][257], size_t *count,
                           const char *value, size_t len, const char *alphabet) {
   if (!value || !len || len > 256 || *count >= 64 ||
@@ -214,6 +215,7 @@ static void add_challenge(char values[64][257], size_t *count,
   values[*count][len] = 0;
   ++*count;
 }
+
 static void collect_challenges(yyjson_val *formats, challenge_set *set) {
   static const char alpha_n[] =
       "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-";
@@ -247,6 +249,7 @@ static void collect_challenges(yyjson_val *formats, challenge_set *set) {
     curl_free(signature);
   }
 }
+
 static char *challenge_requests(const challenge_set *set) {
   yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
   if (!doc)
@@ -317,6 +320,7 @@ static char *player_request(const char *id, unsigned timestamp) {
   }
   return json;
 }
+
 static yyjson_doc *solve_challenges(yyjson_val *streaming,
                                     const unsigned char *player,
                                     size_t player_size) {
@@ -346,6 +350,7 @@ static yyjson_doc *solve_challenges(yyjson_val *streaming,
   free(set);
   return doc;
 }
+
 static const char *solution(yyjson_doc *doc, size_t index,
                             const char *challenge) {
   if (!doc)
@@ -354,6 +359,7 @@ static const char *solution(yyjson_doc *doc, size_t index,
       yyjson_obj_get(yyjson_doc_get_root(doc), "responses"), index);
   return safe_string(yyjson_obj_get(yyjson_obj_get(entry, "data"), challenge));
 }
+
 static char *resolve_n(const char *url, yyjson_doc *solutions) {
   size_t nlen = 0;
   const char *n = url_challenge(url, &nlen);
@@ -390,6 +396,7 @@ static char *resolve_n(const char *url, yyjson_doc *solutions) {
   curl_free(encoded);
   return output;
 }
+
 static char *resolve_cipher(const char *cipher, yyjson_doc *solutions) {
   if (strlen(cipher) > 32768)
     return NULL;

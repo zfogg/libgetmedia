@@ -64,8 +64,9 @@ The CLI downloads supported URLs and offers familiar media-inspection options:
 getmedia URL    # download the best available format
 getmedia -F URL # list available formats and IDs
 getmedia -f 'bestvideo+bestaudio/best' -o "video.%(ext)s" URL
-getmedia -J URL # metadata as JSON, without downloading
-getmedia -g URL # selected media URL
+getmedia -J URL             # metadata as JSON, without downloading
+getmedia --dump-json-schema # JSON Schema for -J output
+getmedia -g URL             # selected media URL
 ```
 
 `-o` supports `%(title)s` and `%(ext)s`. Existing files are preserved unless
@@ -78,6 +79,15 @@ are listed by `-F`. Format selection supports IDs, `best`, `bestvideo`,
 merging requires `GETMEDIA_ENABLE_FFMPEG=ON`; without it, the default is the
 best combined format. The full yt-dlp selector and template syntax is not yet
 supported.
+
+`-J` uses the JSON Schema 2020-12 document printed by `--dump-json-schema`.
+For multiple URLs it prints one JSON object per line. It cannot be combined with
+`-F` or `-g`.
+Each format has an ID, URL, named `kind` (`unknown`, `muxed`, `video`, or
+`audio`), and `protocol` (`direct`, `hls`, or `dash`). The output includes
+title, description, MIME type, codecs, dimensions, and bitrate when available;
+missing fields are omitted. Width and height are in pixels and bitrate is in
+bits per second. The schema is generated from the same types as the output.
 Use `getmedia --help` for all options. The media API is available in
 `include/getmedia/`; see [the C guide](docs/c.md) and the binding READMEs. Python bindings live in `ffi/python`; set
 `GETMEDIA_LIBRARY` to the shared library, then run `uv sync --locked` and

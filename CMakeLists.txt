@@ -245,6 +245,7 @@ if(GETMEDIA_BUILD_SHARED)
   generate_export_header(
     liblibgetmedia
     BASE_NAME GETMEDIA
+    EXPORT_MACRO_NAME GETMEDIA_API
     EXPORT_FILE_NAME "${PROJECT_BINARY_DIR}/generated/libgetmedia/export.h")
   set(getmedia_extra_exports)
   list(
@@ -325,6 +326,7 @@ if(GETMEDIA_BUILD_STATIC)
     generate_export_header(
       liblibgetmedia-static
       BASE_NAME GETMEDIA
+      EXPORT_MACRO_NAME GETMEDIA_API
       EXPORT_FILE_NAME "${PROJECT_BINARY_DIR}/generated/libgetmedia/export.h")
   endif()
 endif()
@@ -356,8 +358,24 @@ else()
 endif()
 
 if(GETMEDIA_BUILD_CLI)
-  add_executable(libgetmedia src/cli/main.cpp src/cli/format_selection.cpp)
+  if(NOT EXISTS
+     "${PROJECT_SOURCE_DIR}/deps/cpp-yyjson/include/cpp_yyjson_schema.hpp")
+    message(
+      FATAL_ERROR
+        "Initialize the cpp-yyjson submodule: git submodule update --init deps/cpp-yyjson"
+    )
+  endif()
+  add_executable(libgetmedia src/cli/main.cpp src/cli/format_selection.cpp
+                 src/cli/json_output.cpp $<TARGET_OBJECTS:getmedia-yyjson>)
   getmedia_configure_target(libgetmedia)
+  target_compile_features(libgetmedia PRIVATE cxx_std_20)
+  target_compile_definitions(libgetmedia PRIVATE CPPYYJSON_USE_BUNDLED_YYJSON=0)
+  target_include_directories(
+    libgetmedia
+    SYSTEM
+    PRIVATE
+      "${PROJECT_SOURCE_DIR}/deps/cpp-yyjson/include"
+      "${GETMEDIA_YYJSON_SOURCE}/src")
   set_target_properties(
     libgetmedia
     PROPERTIES OUTPUT_NAME "${GETMEDIA_CLI_NAME}")
@@ -372,6 +390,14 @@ if(GETMEDIA_BUILD_CLI)
     PROGRAMS src/cli/youtube_oauth.py
     DESTINATION ${CMAKE_INSTALL_BINDIR}
     RENAME getmedia-youtube-oauth.py)
+  install(
+    FILES "${PROJECT_SOURCE_DIR}/deps/cpp-yyjson/LICENSE"
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/libgetmedia"
+    RENAME cpp-yyjson-LICENSE)
+  install(
+    FILES "${PROJECT_SOURCE_DIR}/deps/cpp-yyjson/LICENSE-xjb"
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/libgetmedia"
+    RENAME cpp-yyjson-LICENSE-xjb)
 endif()
 
 if(GETMEDIA_BUILD_TESTS)
