@@ -197,6 +197,14 @@ and copy tracks without transcoding. The conversion API decodes one audio track
 to 16-bit PCM WAV, retaining its sample rate and channels. The FFmpeg build configuration
 determines the dependency's licensing terms.
 
+For demuxed packets or decoded video frames and audio sample blocks, the
+pull-based `getmedia_reader` API in `getmedia/reader.h` supports direct, HLS,
+DASH, and separate audio/video sources when `GETMEDIA_ENABLE_FFMPEG=ON`.
+Items own their data until released and carry timestamps and format metadata.
+See the [C guide](docs/c.md#pulling-packets-and-frames) for lifetime, seeking,
+format-change, and cancellation rules. Python, Go, and Rust expose reader
+interfaces with owned item data.
+
 `getmedia_download_to_sink` delivers
 ordered direct, HLS or DASH media bytes to a caller-provided callback without a
 temporary file. The callback consumes each borrowed buffer before returning;

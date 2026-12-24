@@ -59,3 +59,5 @@ Build the native shared library, then set `GETMEDIA_LIBRARY` to its full
 path. On Windows, if its dependent DLLs are in other directories, list those
 directories in `GETMEDIA_DLL_DIRS`, separated by semicolons. Run `uv sync --locked` to install the project and its test dependencies,
 then `uv run pytest` to run the test with two pytest-xdist workers.
+
+Use `client.open_reader(url, video=ReaderMode.DECODED, audio=ReaderMode.DECODED)` to iterate over format events and copied packets or frames. Close the reader or use a context manager; `cancel()` wakes a pending read. FFmpeg must be enabled in the native build.

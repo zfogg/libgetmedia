@@ -64,6 +64,7 @@ else:
     inputs.append(root / "include/getmedia/stream.h")
     inputs.append(root / "include/getmedia/download.h")
     inputs.append(root / "include/getmedia/media.h")
+    inputs.append(root / "include/getmedia/reader.h")
     if args.ffmpeg:
         inputs.append(root / "include/getmedia/remux.h")
     inputs.extend(
