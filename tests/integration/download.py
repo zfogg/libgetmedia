@@ -3,6 +3,8 @@
 
 import faulthandler
 import http.server
+
+from local_http import LocalHTTPServer
 from pathlib import Path
 import subprocess
 import sys
@@ -130,7 +132,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 
 with tempfile.TemporaryDirectory(prefix="getmedia-download-") as directory:
-    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+    with LocalHTTPServer(("127.0.0.1", 0), Handler) as server:
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:

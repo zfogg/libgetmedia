@@ -3,6 +3,8 @@
 
 import faulthandler
 import http.server
+
+from local_http import LocalHTTPServer
 import json
 import copy
 from pathlib import Path
@@ -10,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+from unittest import mock
 
 faulthandler.dump_traceback_later(20, repeat=True)
 
@@ -133,7 +136,10 @@ assert conforms(
     {"url": "https://www.youtube.com/watch?v=abcdefghijk", "title": "Private"}, schema
 )
 
-with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+with mock.patch("socket.getfqdn", side_effect=AssertionError("reverse DNS lookup")):
+    server = LocalHTTPServer(("127.0.0.1", 0), Handler)
+
+with server:
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
