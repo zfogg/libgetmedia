@@ -35,3 +35,5 @@ For local remuxing and video/audio track merging, build the native SDK with
 `GETMEDIA_ENABLE_FFMPEG=ON` and enable the Rust `ffmpeg` feature. Use
 `remux_file` or `merge_files`; both preserve the output on failure or cancellation.
 `convert_audio_to_wav` decodes a local audio track to 16-bit PCM WAV.
+
+Use `Client::open_reader(url, &ReaderOptions::default())` to iterate over owned packets, frames, and format events. A cancellation handle can wake a blocked read from another thread. FFmpeg must be enabled in the native build.

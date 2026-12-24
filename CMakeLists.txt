@@ -170,6 +170,7 @@ function(getmedia_library target kind exported)
       src/network/http/curl_uv.c
       src/runtime/runtime.c
       src/media/stream.c
+      src/media/reader.c
       src/media/hls/download.c
       src/media/hls/live.c
       src/media/dash/manifest.c
@@ -196,7 +197,10 @@ function(getmedia_library target kind exported)
     PRIVATE
       PkgConfig::GETMEDIA_CURL PkgConfig::GETMEDIA_UV PkgConfig::GETMEDIA_XML)
   if(GETMEDIA_ENABLE_FFMPEG)
-    target_sources(${target} PRIVATE src/media/remux.c src/media/convert.c)
+    target_sources(
+      ${target}
+      PRIVATE src/media/remux.c src/media/convert.c src/media/reader_ffmpeg.c)
+    target_compile_definitions(${target} PRIVATE GETMEDIA_READER_FFMPEG=1)
     target_link_libraries(${target} PRIVATE PkgConfig::GETMEDIA_AV)
   endif()
   if(UNIX)
@@ -274,6 +278,15 @@ if(GETMEDIA_BUILD_SHARED)
     getmedia_dash_stream_retain
     getmedia_dash_stream_release
     getmedia_dash_stream_close
+    getmedia_reader_options_init
+    getmedia_reader_open
+    getmedia_reader_open_media
+    getmedia_reader_next
+    getmedia_reader_cancel
+    getmedia_reader_close
+    getmedia_item_get_info
+    getmedia_item_plane
+    getmedia_item_release
     getmedia_extract_url
     getmedia_media_source_url
     getmedia_media_title
@@ -432,6 +445,7 @@ if(GETMEDIA_BUILD_TESTS)
   add_executable(
     libgetmedia-catch
     tests/unit/version.cpp
+    tests/unit/reader.cpp
     tests/unit/recast_cleanup.cpp
     tests/unit/hls_playlist.cpp
     tests/unit/dash_manifest.cpp
@@ -449,6 +463,11 @@ if(GETMEDIA_BUILD_TESTS)
     $<TARGET_OBJECTS:getmedia-quickjs>
     $<TARGET_OBJECTS:getmedia-yyjson>)
   getmedia_configure_catch(libgetmedia-catch)
+  if(GETMEDIA_ENABLE_FFMPEG)
+    target_compile_definitions(
+      libgetmedia-catch
+      PRIVATE GETMEDIA_TEST_READER_ENABLED=1)
+  endif()
   target_include_directories(
     libgetmedia-catch
     PRIVATE
@@ -565,6 +584,21 @@ if(GETMEDIA_BUILD_TESTS)
   if(GETMEDIA_ENABLE_FFMPEG)
     find_program(GETMEDIA_FFMPEG_EXECUTABLE NAMES ffmpeg)
     find_program(GETMEDIA_FFPROBE_EXECUTABLE NAMES ffprobe)
+    if(GETMEDIA_FFMPEG_EXECUTABLE)
+      add_executable(getmedia-reader-test tests/integration/reader.cpp)
+      getmedia_configure_target(getmedia-reader-test)
+      getmedia_link_catch(getmedia-reader-test)
+      target_link_libraries(getmedia-reader-test PRIVATE ${default_library})
+      add_test(
+        NAME reader-stream
+        COMMAND
+          "${Python3_EXECUTABLE}"
+          "${PROJECT_SOURCE_DIR}/tests/integration/reader.py"
+          "$<TARGET_FILE:getmedia-reader-test>" "${GETMEDIA_FFMPEG_EXECUTABLE}")
+      set_tests_properties(reader-stream PROPERTIES TIMEOUT 60)
+    else()
+      message(WARNING "ffmpeg not found; reader fixture test is unavailable")
+    endif()
     if(GETMEDIA_FFMPEG_EXECUTABLE AND GETMEDIA_FFPROBE_EXECUTABLE)
       add_executable(getmedia-remux-test tests/integration/remux.cpp)
       getmedia_configure_target(getmedia-remux-test)

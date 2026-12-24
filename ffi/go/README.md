@@ -40,3 +40,5 @@ and build Go with the `getmedia_ffmpeg` tag; use
 16-bit PCM WAV.
 
 Run `go test -race ./...` against an installed SDK.
+
+Use `client.OpenReader(ctx, url, DefaultReaderOptions())` and call `Next` until `io.EOF`. Returned items own their copied bytes; call `Close` when done. Canceling the context wakes a pending read. FFmpeg must be enabled in the native build.
