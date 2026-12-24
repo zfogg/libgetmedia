@@ -23,7 +23,7 @@ TEST_CASE("OAuth callback rejects the wrong state", "[oauth]") {
   REQUIRE(curl_global_init(CURL_GLOBAL_DEFAULT) == CURLE_OK);
   oauth_loopback listener(0, "/callback", "expected-state");
   std::atomic<long> bad_status{0}, good_status{0};
-  std::jthread client([&] {
+  std::thread client([&] {
     CURL *curl = curl_easy_init();
     if (!curl)
       return;
@@ -52,6 +52,16 @@ TEST_CASE("OAuth callback rejects the wrong state", "[oauth]") {
     }
     curl_easy_cleanup(curl);
   });
+
+  struct join_thread {
+    std::thread &thread;
+
+    ~join_thread() {
+      if (thread.joinable())
+        thread.join();
+    }
+  } joiner{client};
+
   auto code = listener.wait_for_code(5000);
   client.join();
   CHECK(code == "correct");

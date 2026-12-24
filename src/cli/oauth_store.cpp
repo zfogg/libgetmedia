@@ -173,6 +173,7 @@ oauth_store_result oauth_store_remove(std::string_view client_id) {
 }
 
 #else
+#define SECRET_API_SUBJECT_TO_CHANGE
 #include <libsecret/secret.h>
 
 static const SecretSchema *schema() {
