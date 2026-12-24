@@ -64,9 +64,9 @@ The CLI downloads supported URLs and offers familiar media-inspection options:
 getmedia URL    # download the best available format
 getmedia -F URL # list available formats and IDs
 getmedia -f 'bestvideo+bestaudio/best' -o "video.%(ext)s" URL
-getmedia -J URL             # metadata as JSON, without downloading
-getmedia --dump-json-schema # JSON Schema for -J output
-getmedia -g URL             # selected media URL
+getmedia --json URL    # metadata as JSON, without downloading
+getmedia --json-schema # JSON Schema for --json output
+getmedia -g URL        # selected media URL
 ```
 
 `-o` supports `%(title)s` and `%(ext)s`. Existing files are preserved unless
@@ -80,9 +80,11 @@ merging requires `GETMEDIA_ENABLE_FFMPEG=ON`; without it, the default is the
 best combined format. The full yt-dlp selector and template syntax is not yet
 supported.
 
-`-J` uses the JSON Schema 2020-12 document printed by `--dump-json-schema`.
-For multiple URLs it prints one JSON object per line. It cannot be combined with
-`-F` or `-g`.
+`--json` (also `-j`) uses the JSON Schema 2020-12 document printed by
+`--json-schema` (also `-J`).
+Both commands pretty-print JSON using two-space indentation. For multiple URLs,
+`--json` prints one JSON document per URL. It cannot be combined with `-F` or
+`-g`.
 Each format has an ID, URL, named `kind` (`unknown`, `muxed`, `video`, or
 `audio`), and `protocol` (`direct`, `hls`, or `dash`). The output includes
 title, description, MIME type, codecs, dimensions, and bitrate when available;

@@ -59,14 +59,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 assert "Usage:" in run("--help").stdout
 assert run("--version").returncode == 0
+assert "--json" in run("--help").stdout
+assert "--json-schema" in run("--help").stdout
+assert run("--dump-single-json", "https://example.com/a.mp4").returncode != 0
+assert run("--dump-json-schema").returncode != 0
 assert run("--nth", "10").returncode != 0
 assert run("-f", "", "https://example.com/a.mp4").returncode != 0
-assert run("-J", "-g", "https://example.com/a.mp4").returncode != 0
-assert run("-J", "-F", "https://example.com/a.mp4").returncode != 0
-schema_result = run("--dump-json-schema")
+assert run("-j", "-g", "https://example.com/a.mp4").returncode != 0
+assert run("-j", "-F", "https://example.com/a.mp4").returncode != 0
+schema_result = run("--json-schema")
 assert schema_result.returncode == 0, schema_result.stderr
+assert run("-J").stdout == schema_result.stdout
 schema = json.loads(schema_result.stdout)
 assert schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
+assert schema_result.stdout == json.dumps(schema, indent=2, ensure_ascii=False) + "\n"
 
 
 def conforms(value, spec):
@@ -115,10 +121,12 @@ with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
     try:
         base = f"http://127.0.0.1:{server.server_port}"
         page = base + "/page"
-        assert run("-J", page).returncode != 0
-        result = run("--allow-private-network", "-J", page)
+        assert run("-j", page).returncode != 0
+        result = run("--allow-private-network", "--json", page)
         assert result.returncode == 0, result.stderr
+        assert run("--allow-private-network", "-j", page).stdout == result.stdout
         data = json.loads(result.stdout)
+        assert result.stdout == json.dumps(data, indent=2, ensure_ascii=False) + "\n"
         assert conforms(data, schema)
         assert data["formats"][0]["kind"] == "unknown"
         assert data["formats"][0]["protocol"] == "direct"
@@ -129,14 +137,20 @@ with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
         bad = copy.deepcopy(data)
         bad["formats"][0]["width"] = 0
         assert not conforms(bad, schema)
-        escaped = run("--allow-private-network", "-J", base + "/escaped-page")
+        escaped = run("--allow-private-network", "-j", base + "/escaped-page")
         assert escaped.returncode == 0, escaped.stderr
         escaped_data = json.loads(escaped.stdout)
         assert escaped_data["title"] == 'Quote " and backslash \\'
         assert conforms(escaped_data, schema)
-        multiple = run("--allow-private-network", "-J", page, base + "/escaped-page")
+        multiple = run("--allow-private-network", "-j", page, base + "/escaped-page")
         assert multiple.returncode == 0, multiple.stderr
-        objects = [json.loads(line) for line in multiple.stdout.splitlines()]
+        objects = []
+        remaining = multiple.stdout
+        while remaining.strip():
+            remaining = remaining.lstrip()
+            item, end = json.JSONDecoder().raw_decode(remaining)
+            objects.append(item)
+            remaining = remaining[end:]
         assert len(objects) == 2 and all(conforms(item, schema) for item in objects)
         assert (
             data["title"] == "Test clip"
@@ -149,7 +163,7 @@ with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
         )
         assert run("--allow-private-network", "-f", "2", page).returncode != 0
         peer = base + "/videos/watch/12345678-1234-1234-1234-123456789abc"
-        result = run("--allow-private-network", "-J", peer)
+        result = run("--allow-private-network", "-j", peer)
         assert result.returncode == 0, result.stderr
         assert json.loads(result.stdout)["title"] == "PeerTube clip"
         with tempfile.TemporaryDirectory() as tmp:

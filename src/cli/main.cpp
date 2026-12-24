@@ -29,8 +29,8 @@ static void help() {
       "fallbacks\n"
       "  -o, --output PATH        Output path; %(title)s and %(ext)s "
       "supported\n"
-      "  -J, --dump-single-json   Print metadata as JSON; do not download\n"
-      "  --dump-json-schema      Print the JSON output schema\n"
+      "  -j, --json               Print metadata as JSON; do not download\n"
+      "  -J, --json-schema        Print the JSON output schema\n"
       "  -g, --get-url            Print the selected media URL\n"
       "  --skip-download          Extract metadata without downloading\n"
       "  --allow-private-network  Allow trusted local/private destinations\n"
@@ -141,7 +141,7 @@ int main(int argc, char **argv) {
       std::puts(getmedia_version());
       return 0;
     }
-    if (arg == "--dump-json-schema") {
+    if (arg == "-J" || arg == "--json-schema") {
       try {
         std::puts(cli_media_json_schema().c_str());
         return 0;
@@ -153,7 +153,7 @@ int main(int argc, char **argv) {
     }
     if (arg == "-F" || arg == "--list-formats")
       list = true;
-    else if (arg == "-J" || arg == "--dump-single-json")
+    else if (arg == "-j" || arg == "--json")
       json = true;
     else if (arg == "-g" || arg == "--get-url")
       get_url = true;
@@ -185,7 +185,7 @@ int main(int argc, char **argv) {
       urls.push_back(argv[i]);
   }
   if (json && (list || get_url)) {
-    std::fputs("ERROR: --dump-single-json cannot be combined with "
+    std::fputs("ERROR: --json cannot be combined with "
                "--list-formats or --get-url\n",
                stderr);
     return 2;

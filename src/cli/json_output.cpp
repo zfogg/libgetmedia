@@ -61,7 +61,7 @@ inline constexpr auto yyjson::annotations<json_format> = yyjson::annotate(
 template <>
 inline constexpr auto yyjson::annotations<json_media> = yyjson::annotate(
     yyjson::schema_name("Media"),
-    yyjson::description("Metadata and formats returned by getmedia -J."),
+    yyjson::description("Metadata and formats returned by getmedia --json."),
     yyjson::additional_properties(false),
     yyjson::field("url", yyjson::min_length(1), yyjson::format("uri")),
     yyjson::field("title", yyjson::description("Media title, when available.")),
@@ -98,7 +98,8 @@ std::string cli_media_json(const getmedia_media *media,
       item.bitrate = format.bitrate;
     result.formats.push_back(std::move(item));
   }
-  return yyjson::write(result, yyjson::emit_defaults);
+  return yyjson::write(result, yyjson::WriteFlag::PrettyTwoSpaces,
+                       yyjson::emit_defaults);
 }
 
 std::string cli_media_json_schema() {
