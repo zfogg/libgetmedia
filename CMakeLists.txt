@@ -278,6 +278,9 @@ if(GETMEDIA_BUILD_SHARED)
     getmedia_media_source_url
     getmedia_media_title
     getmedia_media_description
+    getmedia_media_is_playlist
+    getmedia_media_entry_count
+    getmedia_media_entry_url
     getmedia_media_format_count
     getmedia_media_format_url
     getmedia_media_format_transport
@@ -434,6 +437,7 @@ if(GETMEDIA_BUILD_TESTS)
     tests/unit/dash_manifest.c
     tests/unit/recast_cleanup.c
     tests/unit/youtube.c
+    tests/unit/youtube_playlist.c
     tests/unit/youtube_js.c
     tests/unit/youtube_subject.c
     tests/unit/format_selection.cpp

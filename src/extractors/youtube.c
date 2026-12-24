@@ -24,7 +24,8 @@ static int video_id(const char *source, char id[12]) {
   if (!strcmp(host, "youtu.be"))
     value = path[0] == '/' ? path + 1 : NULL;
   else if (!strcmp(host, "youtube.com") || !strcmp(host, "www.youtube.com") ||
-           !strcmp(host, "m.youtube.com")) {
+           !strcmp(host, "m.youtube.com") ||
+           !strcmp(host, "music.youtube.com")) {
     if (!strncmp(path, "/shorts/", 8))
       value = path + 8;
     else if (!strncmp(path, "/embed/", 7))
@@ -64,9 +65,56 @@ done:
   return matched;
 }
 
+/* Parse only YouTube-owned playlist URLs, never arbitrary redirect targets. */
+static int playlist_id(const char *source, char id[129]) {
+  CURLU *u = curl_url();
+  char *host = NULL, *path = NULL, *query = NULL;
+  int matched = 0;
+  if (!u)
+    return -1;
+  if (curl_url_set(u, CURLUPART_URL, source, 0) ||
+      curl_url_get(u, CURLUPART_HOST, &host, 0) ||
+      curl_url_get(u, CURLUPART_PATH, &path, 0) ||
+      curl_url_get(u, CURLUPART_QUERY, &query, 0))
+    goto done;
+  if (strcmp(host, "youtube.com") && strcmp(host, "www.youtube.com") &&
+      strcmp(host, "m.youtube.com") && strcmp(host, "music.youtube.com") &&
+      strcmp(host, "youtu.be"))
+    goto done;
+  if (strcmp(path, "/playlist") && strcmp(path, "/watch") &&
+      strcmp(host, "youtu.be"))
+    goto done;
+  const char *p = query;
+  while (p && *p) {
+    if (!strncmp(p, "list=", 5)) {
+      p += 5;
+      size_t n = strcspn(p, "&#");
+      if (n && n <= 128 &&
+          strspn(p, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+                    "0123456789_-") >= n) {
+        memcpy(id, p, n);
+        id[n] = 0;
+        matched = 1;
+      }
+      break;
+    }
+    p = strchr(p, '&');
+    if (p)
+      ++p;
+  }
+done:
+  curl_free(host);
+  curl_free(path);
+  curl_free(query);
+  curl_url_cleanup(u);
+  return matched;
+}
+
 static int youtube_match(const char *source) {
   char id[12];
-  return video_id(source, id);
+  char list[129];
+  int playlist = playlist_id(source, list);
+  return playlist ? playlist : video_id(source, id);
 }
 
 static const char *safe_string(yyjson_val *value) {
@@ -437,10 +485,204 @@ done:
   return output;
 }
 
+typedef struct playlist_walk {
+  const gm_extractor_host *host;
+  char *continuation;
+  size_t entries;
+} playlist_walk;
+
+static getmedia_stream_status
+playlist_nodes(yyjson_val *node, playlist_walk *walk, unsigned depth) {
+  if (depth > 48)
+    return GETMEDIA_STREAM_LIMIT_EXCEEDED;
+  if (yyjson_is_arr(node)) {
+    size_t i, max;
+    yyjson_val *item;
+    yyjson_arr_foreach(node, i, max, item) {
+      getmedia_stream_status status = playlist_nodes(item, walk, depth + 1);
+      if (status != GETMEDIA_STREAM_OK)
+        return status;
+    }
+  } else if (yyjson_is_obj(node)) {
+    yyjson_val *renderer = yyjson_obj_get(node, "playlistVideoRenderer");
+    if (!renderer) {
+      yyjson_val *lockup = yyjson_obj_get(node, "lockupViewModel");
+      const char *type = safe_string(yyjson_obj_get(lockup, "contentType"));
+      if (type && !strcmp(type, "LOCKUP_CONTENT_TYPE_VIDEO"))
+        renderer = lockup;
+    }
+    if (renderer) {
+      const char *id = safe_string(yyjson_obj_get(renderer, "videoId"));
+      if (!id)
+        id = safe_string(yyjson_obj_get(renderer, "contentId"));
+      if (id && strlen(id) == 11 &&
+          strspn(id, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+                     "0123456789_-") == 11) {
+        if (++walk->entries > 10000)
+          return GETMEDIA_STREAM_LIMIT_EXCEEDED;
+        char url[64];
+        snprintf(url, sizeof(url), "https://www.youtube.com/watch?v=%s", id);
+        return walk->host->playlist_entry(walk->host->user, url);
+      }
+      return GETMEDIA_STREAM_OK;
+    }
+    yyjson_val *continuation = yyjson_obj_get(node, "continuationItemRenderer");
+    if (continuation) {
+      yyjson_val *endpoint =
+          yyjson_obj_get(continuation, "continuationEndpoint");
+      yyjson_val *command = yyjson_obj_get(endpoint, "continuationCommand");
+      const char *token = safe_string(yyjson_obj_get(command, "token"));
+      if (token && strlen(token) <= 8192 && !walk->continuation) {
+        walk->continuation = malloc(strlen(token) + 1);
+        if (!walk->continuation)
+          return GETMEDIA_STREAM_INTERNAL_ERROR;
+        memcpy(walk->continuation, token, strlen(token) + 1);
+      }
+      return GETMEDIA_STREAM_OK;
+    }
+    yyjson_obj_iter iter = yyjson_obj_iter_with(node);
+    yyjson_val *key;
+    while ((key = yyjson_obj_iter_next(&iter))) {
+      getmedia_stream_status status =
+          playlist_nodes(yyjson_obj_iter_get_val(key), walk, depth + 1);
+      if (status != GETMEDIA_STREAM_OK)
+        return status;
+    }
+  }
+  return GETMEDIA_STREAM_OK;
+}
+
+static yyjson_doc *initial_data(const unsigned char *data, size_t size) {
+  const unsigned char *p = find_bytes(data, size, "ytInitialData");
+  if (!p)
+    return NULL;
+  size_t pos = (size_t)(p - data) + strlen("ytInitialData");
+  while (pos < size && (data[pos] == ' ' || data[pos] == '\t' ||
+                        data[pos] == '\r' || data[pos] == '\n'))
+    ++pos;
+  if (pos >= size || data[pos++] != '=')
+    return NULL;
+  while (pos < size && (data[pos] == ' ' || data[pos] == '\t' ||
+                        data[pos] == '\r' || data[pos] == '\n'))
+    ++pos;
+  return yyjson_read((const char *)data + pos, size - pos,
+                     YYJSON_READ_STOP_WHEN_DONE);
+}
+
+static char *playlist_request(const char *token, const char *version) {
+  yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
+  if (!doc)
+    return NULL;
+  yyjson_mut_val *root = yyjson_mut_obj(doc);
+  yyjson_mut_val *context = yyjson_mut_obj(doc);
+  yyjson_mut_val *client = yyjson_mut_obj(doc);
+  if (!root || !context || !client ||
+      !yyjson_mut_obj_add_str(doc, client, "clientName", "WEB") ||
+      !yyjson_mut_obj_add_str(doc, client, "clientVersion", version) ||
+      !yyjson_mut_obj_add_val(doc, context, "client", client) ||
+      !yyjson_mut_obj_add_val(doc, root, "context", context) ||
+      !yyjson_mut_obj_add_str(doc, root, "continuation", token)) {
+    yyjson_mut_doc_free(doc);
+    return NULL;
+  }
+  yyjson_mut_doc_set_root(doc, root);
+  char *body = yyjson_mut_write(doc, 0, NULL);
+  yyjson_mut_doc_free(doc);
+  return body;
+}
+
+static getmedia_stream_status youtube_playlist(const gm_extractor_host *host,
+                                               const char *id) {
+  if (!host->playlist_entry || !host->fetch_limited)
+    return GETMEDIA_STREAM_UNSUPPORTED;
+  char url[192];
+  snprintf(url, sizeof(url), "https://www.youtube.com/playlist?list=%s", id);
+  unsigned char *data = NULL;
+  size_t length = 0;
+  getmedia_stream_status status =
+      host->fetch_limited(host->user, url, 4 * 1024 * 1024, &data, &length);
+  if (status != GETMEDIA_STREAM_OK)
+    return status;
+  yyjson_doc *doc = initial_data(data, length);
+  char *visitor = page_string(data, length, "\"VISITOR_DATA\"");
+  char *version = page_string(data, length, "\"INNERTUBE_CLIENT_VERSION\"");
+  free(data);
+  if (!doc) {
+    free(visitor);
+    free(version);
+    return GETMEDIA_STREAM_UNSUPPORTED;
+  }
+  yyjson_val *root = yyjson_doc_get_root(doc);
+  yyjson_val *metadata = yyjson_obj_get(root, "metadata");
+  const char *title = safe_string(yyjson_obj_get(
+      yyjson_obj_get(metadata, "playlistMetadataRenderer"), "title"));
+  yyjson_val *contents = yyjson_obj_get(root, "contents");
+  if (!title || !contents) {
+    status = GETMEDIA_STREAM_UNSUPPORTED;
+    goto done;
+  }
+  status = host->playlist_entry(host->user, NULL);
+  if (status == GETMEDIA_STREAM_OK)
+    status = host->text(host->user, title, 0);
+  playlist_walk walk = {host, NULL, 0};
+  if (status == GETMEDIA_STREAM_OK)
+    status = playlist_nodes(contents, &walk, 0);
+  for (unsigned page = 0; status == GETMEDIA_STREAM_OK && walk.continuation;
+       ++page) {
+    if (page >= 100 || !host->youtube_post || !version) {
+      status = GETMEDIA_STREAM_LIMIT_EXCEEDED;
+      break;
+    }
+    char *token = walk.continuation;
+    walk.continuation = NULL;
+    char *body = playlist_request(token, version);
+    free(token);
+    if (!body) {
+      status = GETMEDIA_STREAM_INTERNAL_ERROR;
+      break;
+    }
+    data = NULL;
+    length = 0;
+    status = host->youtube_post(
+        host->user,
+        "https://www.youtube.com/youtubei/v1/browse?prettyPrint=false", body,
+        visitor, 4 * 1024 * 1024, &data, &length);
+    free(body);
+    if (status != GETMEDIA_STREAM_OK)
+      break;
+    yyjson_doc *next = yyjson_read((const char *)data, length, 0);
+    free(data);
+    if (!next) {
+      status = GETMEDIA_STREAM_UNSUPPORTED;
+      break;
+    }
+    yyjson_val *next_root = yyjson_doc_get_root(next);
+    yyjson_val *actions =
+        yyjson_obj_get(next_root, "onResponseReceivedActions");
+    if (!actions)
+      actions = yyjson_obj_get(next_root, "onResponseReceivedEndpoints");
+    status = actions ? playlist_nodes(actions, &walk, 0)
+                     : GETMEDIA_STREAM_UNSUPPORTED;
+    yyjson_doc_free(next);
+  }
+  free(walk.continuation);
+done:
+  yyjson_doc_free(doc);
+  free(visitor);
+  free(version);
+  return status;
+}
+
 static getmedia_stream_status youtube_extract(const gm_extractor_host *host,
                                               const char *source,
                                               int *handled) {
   *handled = 1;
+  char list[129];
+  int playlist = playlist_id(source, list);
+  if (playlist < 0)
+    return GETMEDIA_STREAM_INTERNAL_ERROR;
+  if (playlist)
+    return youtube_playlist(host, list);
   char id[12];
   if (video_id(source, id) != 1)
     return GETMEDIA_STREAM_INVALID_ARGUMENT;
@@ -490,8 +732,12 @@ static getmedia_stream_status youtube_extract(const gm_extractor_host *host,
              "/.abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"
              "-") == strlen(js_path)) {
     char player_url[1200];
-    if (snprintf(player_url, sizeof(player_url), "https://www.youtube.com%s",
-                 js_path) > 0 &&
+    const char *player_id_end = strchr(js_path + strlen("/s/player/"), '/');
+    if (player_id_end && player_id_end > js_path + strlen("/s/player/") &&
+        snprintf(
+            player_url, sizeof(player_url),
+            "https://www.youtube.com%.*s/tv-player-ias.vflset/tv-player-ias.js",
+            (int)(player_id_end - js_path), js_path) > 0 &&
         host->fetch_limited(host->user, player_url, 8 * 1024 * 1024, &player,
                             &player_size) == GETMEDIA_STREAM_OK) {
       unsigned timestamp = player_timestamp(player, player_size);

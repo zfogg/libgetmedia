@@ -60,7 +60,8 @@ static getmedia_stream_status fetch_limited(void *user, const char *url,
                                             size_t *length) {
   (void)user;
   const char *value = fixture;
-  if (!strcmp(url, "https://www.youtube.com/s/player/test/base.js")) {
+  if (!strcmp(url, "https://www.youtube.com/s/player/test/tv-player-ias.vflset/"
+                   "tv-player-ias.js")) {
     if (limit != 8 * 1024 * 1024)
       return GETMEDIA_STREAM_INTERNAL_ERROR;
     value = "signatureTimestamp:12345";

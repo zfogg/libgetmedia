@@ -16,6 +16,9 @@ struct getmedia_media {
   char *source, *title, *description;
   format *formats;
   size_t count;
+  char **entries;
+  size_t entry_count;
+  int is_playlist;
 };
 
 static char *copy_string(const char *value) {
@@ -91,6 +94,9 @@ void getmedia_media_release(getmedia_media *media) {
     free(media->formats[i].codecs);
   }
   free(media->formats);
+  for (size_t i = 0; i < media->entry_count; ++i)
+    free(media->entries[i]);
+  free(media->entries);
   free(media);
 }
 
@@ -104,6 +110,18 @@ const char *getmedia_media_title(const getmedia_media *m) {
 
 const char *getmedia_media_description(const getmedia_media *m) {
   return m ? m->description : NULL;
+}
+
+int getmedia_media_is_playlist(const getmedia_media *m) {
+  return m ? m->is_playlist : 0;
+}
+
+size_t getmedia_media_entry_count(const getmedia_media *m) {
+  return m ? m->entry_count : 0;
+}
+
+const char *getmedia_media_entry_url(const getmedia_media *m, size_t i) {
+  return m && i < m->entry_count ? m->entries[i] : NULL;
 }
 
 size_t getmedia_media_format_count(const getmedia_media *m) {
@@ -239,7 +257,9 @@ extractor_youtube_post(void *user, const char *url, const char *body,
                        size_t *length) {
   extraction_call *call = user;
   if (strcmp(url,
-             "https://www.youtube.com/youtubei/v1/player?prettyPrint=false"))
+             "https://www.youtube.com/youtubei/v1/player?prettyPrint=false") &&
+      strcmp(url,
+             "https://www.youtube.com/youtubei/v1/browse?prettyPrint=false"))
     return GETMEDIA_STREAM_INVALID_ARGUMENT;
   return gm_fetch_youtube_post(call->context, url, body, visitor,
                                call->timeout_ms, limit, data, length);
@@ -280,6 +300,30 @@ extractor_format_detail(void *user, const char *value, int transport,
   return add_format_kind(call->media, value, transport, details);
 }
 
+static getmedia_stream_status extractor_playlist_entry(void *user,
+                                                       const char *url) {
+  extraction_call *call = user;
+  getmedia_media *media = call->media;
+  if (!url) {
+    media->is_playlist = 1;
+    return GETMEDIA_STREAM_OK;
+  }
+  if (!media->is_playlist || media->entry_count >= 10000)
+    return GETMEDIA_STREAM_LIMIT_EXCEEDED;
+  char *copy = copy_string(url);
+  if (!copy)
+    return GETMEDIA_STREAM_INTERNAL_ERROR;
+  void *next =
+      realloc(media->entries, (media->entry_count + 1) * sizeof(char *));
+  if (!next) {
+    free(copy);
+    return GETMEDIA_STREAM_INTERNAL_ERROR;
+  }
+  media->entries = next;
+  media->entries[media->entry_count++] = copy;
+  return GETMEDIA_STREAM_OK;
+}
+
 static const gm_extractor *const extractors[] = {
     &gm_youtube_extractor, &gm_peertube_extractor, &gm_generic_extractor};
 
@@ -314,7 +358,8 @@ getmedia_stream_status getmedia_extract_url(getmedia_context *context,
                               extractor_youtube_post,
                               extractor_text,
                               extractor_format,
-                              extractor_format_detail};
+                              extractor_format_detail,
+                              extractor_playlist_entry};
     status = GETMEDIA_STREAM_OK;
     for (size_t i = 0; i < sizeof(extractors) / sizeof(extractors[0]); ++i) {
       int matched = extractors[i]->match(media->source);
@@ -330,7 +375,7 @@ getmedia_stream_status getmedia_extract_url(getmedia_context *context,
     if (status == GETMEDIA_STREAM_OK && !recognized)
       status = GETMEDIA_STREAM_UNSUPPORTED;
   }
-  if (status == GETMEDIA_STREAM_OK && !media->count)
+  if (status == GETMEDIA_STREAM_OK && !media->count && !media->is_playlist)
     status = GETMEDIA_STREAM_UNSUPPORTED;
   if (status != GETMEDIA_STREAM_OK) {
     getmedia_media_release(media);
