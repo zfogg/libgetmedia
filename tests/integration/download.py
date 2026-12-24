@@ -3,6 +3,7 @@
 
 import faulthandler
 import http.server
+import os
 
 from local_http import LocalHTTPServer
 from pathlib import Path
@@ -137,11 +138,12 @@ with tempfile.TemporaryDirectory(prefix="getmedia-download-") as directory:
         thread.start()
         try:
             subprocess.run(
-                [
-                    sys.argv[1],
-                    f"http://127.0.0.1:{server.server_port}/",
-                    str(Path(directory) / "output.bin"),
-                ],
+                [sys.argv[1]],
+                env={
+                    **os.environ,
+                    "GETMEDIA_TEST_ARGUMENT_1": f"http://127.0.0.1:{server.server_port}/",
+                    "GETMEDIA_TEST_ARGUMENT_2": str(Path(directory) / "output.bin"),
+                },
                 check=True,
                 timeout=20,
             )

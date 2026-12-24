@@ -2,12 +2,15 @@
 
 #define gm_youtube_js_solve gm_mock_youtube_js_solve
 
+#include <catch_amalgamated.hpp>
+extern "C" {
 #include "../../src/extractors/extractor.h"
 #include <getmedia/media.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <yyjson.h>
+}
 
 static const char *fixture;
 static int emitted;
@@ -24,8 +27,8 @@ static int string_is(yyjson_val *value, const char *expected) {
   return actual && !strcmp(actual, expected);
 }
 
-int gm_youtube_js_solve(const char *player, size_t player_size,
-                        const char *requests, char **result) {
+extern "C" int gm_youtube_js_solve(const char *player, size_t player_size,
+                                   const char *requests, char **result) {
   (void)player;
   (void)player_size;
   ++solver_calls;
@@ -43,12 +46,24 @@ int gm_youtube_js_solve(const char *player, size_t player_size,
                   : yyjson_arr_size(n_values) == 1 &&
                         string_is(yyjson_arr_get(n_values, 0), "challenge") &&
                         yyjson_arr_size(sig_values) == 0);
+  CHECK(yyjson_arr_size(root) == 2);
+  CHECK(string_is(yyjson_obj_get(n, "type"), "n"));
+  CHECK(string_is(yyjson_obj_get(sig, "type"), "sig"));
+  if (use_cipher) {
+    CHECK(yyjson_arr_size(n_values) == 0);
+    CHECK(yyjson_arr_size(sig_values) == 1);
+    CHECK(string_is(yyjson_arr_get(sig_values, 0), "secret"));
+  } else {
+    CHECK(yyjson_arr_size(n_values) == 1);
+    CHECK(string_is(yyjson_arr_get(n_values, 0), "challenge"));
+    CHECK(yyjson_arr_size(sig_values) == 0);
+  }
   yyjson_doc_free(doc);
   if (!valid)
     return -1;
   const char *value = "{\"responses\":[{\"data\":{\"challenge\":\"solved\"}},{"
                       "\"data\":{\"secret\":\"signed\"}}]}";
-  *result = malloc(strlen(value) + 1);
+  *result = static_cast<char *>(malloc(strlen(value) + 1));
   if (!*result)
     return -1;
   memcpy(*result, value, strlen(value) + 1);
@@ -71,7 +86,7 @@ static getmedia_stream_status fetch_limited(void *user, const char *url,
     return GETMEDIA_STREAM_INTERNAL_ERROR;
   }
   *length = strlen(value);
-  *data = malloc(*length);
+  *data = static_cast<unsigned char *>(malloc(*length));
   if (!*data)
     return GETMEDIA_STREAM_INTERNAL_ERROR;
   memcpy(*data, value, *length);
@@ -137,6 +152,15 @@ static getmedia_stream_status post(void *user, const char *url,
       yyjson_get_uint(yyjson_obj_get(content, "signatureTimestamp")) == 12345 &&
       yyjson_is_true(yyjson_obj_get(root, "contentCheckOk")) &&
       yyjson_is_true(yyjson_obj_get(root, "racyCheckOk"));
+  CHECK(string_is(yyjson_obj_get(root, "videoId"), "abcDEF123_-"));
+  CHECK(string_is(yyjson_obj_get(client, "clientName"), "TVHTML5"));
+  CHECK(string_is(yyjson_obj_get(client, "clientVersion"), "5.20260707"));
+  CHECK(string_is(yyjson_obj_get(content, "html5Preference"),
+                  "HTML5_PREF_WANTS"));
+  CHECK(yyjson_get_uint(yyjson_obj_get(content, "signatureTimestamp")) ==
+        12345);
+  CHECK(yyjson_is_true(yyjson_obj_get(root, "contentCheckOk")));
+  CHECK(yyjson_is_true(yyjson_obj_get(root, "racyCheckOk")));
   yyjson_doc_free(doc);
   if (!valid ||
       strcmp(url,
@@ -166,7 +190,7 @@ static getmedia_stream_status post(void *user, const char *url,
             "\"url\":"
             "\"https://media.example/video.mp4?n=challenge\"}]}}";
   *length = strlen(response);
-  *data = malloc(*length);
+  *data = static_cast<unsigned char *>(malloc(*length));
   if (!*data)
     return GETMEDIA_STREAM_INTERNAL_ERROR;
   memcpy(*data, response, *length);
@@ -174,87 +198,107 @@ static getmedia_stream_status post(void *user, const char *url,
   return GETMEDIA_STREAM_OK;
 }
 
-int gm_test_youtube_extractor(void) {
+TEST_CASE("YouTube video URLs match only supported hosts and IDs",
+          "[youtube]") {
   const gm_extractor *e = &gm_youtube_extractor;
-  if (!e->match("https://www.youtube.com/watch?v=abcDEF123_-") ||
-      !e->match("https://youtu.be/abcDEF123_-?t=2") ||
-      !e->match("https://m.youtube.com/shorts/abcDEF123_-") ||
-      e->match("https://youtube.com.evil.example/watch?v=abcDEF123_-") ||
-      e->match("https://www.youtube.com/watch?v=short"))
-    return 1;
-  gm_extractor_host host = {0};
+  CHECK(e->match("https://www.youtube.com/watch?v=abcDEF123_-"));
+  CHECK(e->match("https://youtu.be/abcDEF123_-?t=2"));
+  CHECK(e->match("https://m.youtube.com/shorts/abcDEF123_-"));
+  CHECK_FALSE(e->match("https://youtube.com.evil.example/watch?v=abcDEF123_-"));
+  CHECK_FALSE(e->match("https://www.youtube.com/watch?v=short"));
+}
+
+TEST_CASE("YouTube player responses expose supported formats", "[youtube]") {
+  const gm_extractor *e = &gm_youtube_extractor;
+  gm_extractor_host host{};
   host.fetch_limited = fetch_limited;
   host.youtube_post = post;
   host.text = text;
   host.format = format;
-  fixture =
-      "<script>var ytInitialPlayerResponse = "
-      "{\"playabilityStatus\":{\"status\":\"OK\"},\"videoDetails\":{"
-      "\"videoId\":\"abcDEF123_-\",\"title\":\"Sample\"},\"streamingData\":{"
-      "\"formats\":[{\"url\":\"https://media.example/video.mp4\"}]}};</script>";
   int handled = 0;
-  if (e->extract(&host, "https://youtu.be/abcDEF123_-", &handled) !=
-          GETMEDIA_STREAM_OK ||
-      !handled || emitted != 1)
-    return 2;
-  fixture =
-      "{\"VISITOR_DATA\":\"visitor-123\",\"jsUrl\":\"/s/player/test/base.js\"} "
-      "ytInitialPlayerResponse = "
-      "{\"playabilityStatus\":{\"status\":\"OK\"},\"videoDetails\":{"
-      "\"videoId\":\"abcDEF123_-\",\"title\":\"Sample\"}};";
-  expected_url = "https://media.example/video.mp4?n=solved";
-  if (e->extract(&host, "https://youtu.be/abcDEF123_-", &handled) !=
-          GETMEDIA_STREAM_OK ||
-      posted != 1 || emitted != 2 || malicious_player)
-    return 5;
-  use_cipher = 1;
-  expected_url = "https://media.example/video.mp4?sig=signed";
-  if (e->extract(&host, "https://youtu.be/abcDEF123_-", &handled) !=
-          GETMEDIA_STREAM_OK ||
-      posted != 2 || emitted != 3)
-    return 6;
-  fixture =
-      "{\"VISITOR_DATA\":\"visitor-123\",\"jsUrl\":\"https://evil.example/"
-      "base.js\"} "
-      "ytInitialPlayerResponse = {\"playabilityStatus\":{\"status\":\"OK\"},"
-      "\"videoDetails\":{\"videoId\":\"abcDEF123_-\",\"title\":\"Sample\"},"
-      "\"streamingData\":{\"formats\":[{\"url\":\"https://media.example/"
-      "video.mp4\"}]}};";
+  emitted = posted = use_cipher = use_adaptive = solver_calls = detailed =
+      malicious_player = 0;
   expected_url = "https://media.example/video.mp4";
-  if (e->extract(&host, "https://youtu.be/abcDEF123_-", &handled) !=
-          GETMEDIA_STREAM_OK ||
-      posted != 2 || emitted != 4 || malicious_player)
-    return 7;
-  fixture =
-      "ytInitialPlayerResponse = {\"playabilityStatus\":{\"status\":\"OK\"},"
-      "\"videoDetails\":{\"videoId\":\"abcDEF123_-\",\"title\":\"Sample\"},"
-      "\"streamingData\":{\"formats\":[{\"url\":\"https://media.example/"
-      "video.mp4\",\"drmFamilies\":[\"widevine\"]}]}};";
-  if (e->extract(&host, "https://youtu.be/abcDEF123_-", &handled) !=
-          GETMEDIA_STREAM_OK ||
-      emitted != 4)
-    return 8;
-  fixture =
-      "{\"VISITOR_DATA\":\"visitor-123\",\"jsUrl\":\"/s/player/test/base.js\"} "
-      "ytInitialPlayerResponse = "
-      "{\"playabilityStatus\":{\"status\":\"OK\"},\"videoDetails\":{"
-      "\"videoId\":\"abcDEF123_-\",\"title\":\"Sample\"}};";
-  use_cipher = 0;
-  use_adaptive = 1;
-  solver_calls = 0;
-  host.format_detail = format_detail;
-  if (e->extract(&host, "https://youtu.be/abcDEF123_-", &handled) !=
-          GETMEDIA_STREAM_OK ||
-      detailed != 4 || solver_calls != 1)
-    return 9;
-  fixture = "ytInitialPlayerResponse = "
-            "{\"playabilityStatus\":{\"status\":\"LOGIN_REQUIRED\"}};";
-  if (e->extract(&host, "https://youtu.be/abcDEF123_-", &handled) !=
-      GETMEDIA_STREAM_UNSUPPORTED)
-    return 3;
-  fixture = "ytInitialPlayerResponse = {broken";
-  if (e->extract(&host, "https://youtu.be/abcDEF123_-", &handled) !=
-      GETMEDIA_STREAM_UNSUPPORTED)
-    return 4;
-  return 0;
+
+  SECTION("progressive player response") {
+    fixture =
+        "<script>var ytInitialPlayerResponse = "
+        "{\"playabilityStatus\":{\"status\":\"OK\"},\"videoDetails\":{"
+        "\"videoId\":\"abcDEF123_-\",\"title\":\"Sample\"},\"streamingData\":{"
+        "\"formats\":[{\"url\":\"https://media.example/video.mp4\"}]}};</"
+        "script>";
+    REQUIRE(e->extract(&host, "https://youtu.be/abcDEF123_-", &handled) ==
+            GETMEDIA_STREAM_OK);
+    CHECK(handled == 1);
+    CHECK(emitted == 1);
+  }
+
+  SECTION("player API resolves throttling challenges") {
+    fixture =
+        "{\"VISITOR_DATA\":\"visitor-123\",\"jsUrl\":\"/s/player/test/"
+        "base.js\"} "
+        "ytInitialPlayerResponse = {\"playabilityStatus\":{\"status\":\"OK\"},"
+        "\"videoDetails\":{\"videoId\":\"abcDEF123_-\",\"title\":\"Sample\"}};";
+    SECTION("direct URL") {
+      expected_url = "https://media.example/video.mp4?n=solved";
+    }
+    SECTION("signature cipher") {
+      use_cipher = 1;
+      expected_url = "https://media.example/video.mp4?sig=signed";
+    }
+    SECTION("adaptive formats") {
+      use_adaptive = 1;
+      host.format_detail = format_detail;
+    }
+    REQUIRE(e->extract(&host, "https://youtu.be/abcDEF123_-", &handled) ==
+            GETMEDIA_STREAM_OK);
+    CHECK(posted == 1);
+    CHECK_FALSE(malicious_player);
+    if (use_adaptive) {
+      CHECK(detailed == 4);
+      CHECK(solver_calls == 1);
+    } else {
+      CHECK(emitted == 1);
+    }
+  }
+
+  SECTION("untrusted player URL is not fetched") {
+    fixture =
+        "{\"VISITOR_DATA\":\"visitor-123\",\"jsUrl\":\"https://evil.example/"
+        "base.js\"} ytInitialPlayerResponse = "
+        "{\"playabilityStatus\":{\"status\":\"OK\"},"
+        "\"videoDetails\":{\"videoId\":\"abcDEF123_-\",\"title\":\"Sample\"},"
+        "\"streamingData\":{\"formats\":[{\"url\":\"https://media.example/"
+        "video.mp4\"}]}};";
+    REQUIRE(e->extract(&host, "https://youtu.be/abcDEF123_-", &handled) ==
+            GETMEDIA_STREAM_OK);
+    CHECK(posted == 0);
+    CHECK(emitted == 1);
+    CHECK_FALSE(malicious_player);
+  }
+
+  SECTION("DRM formats are omitted") {
+    fixture =
+        "ytInitialPlayerResponse = {\"playabilityStatus\":{\"status\":\"OK\"},"
+        "\"videoDetails\":{\"videoId\":\"abcDEF123_-\",\"title\":\"Sample\"},"
+        "\"streamingData\":{\"formats\":[{\"url\":\"https://media.example/"
+        "video.mp4\","
+        "\"drmFamilies\":[\"widevine\"]}]}};";
+    REQUIRE(e->extract(&host, "https://youtu.be/abcDEF123_-", &handled) ==
+            GETMEDIA_STREAM_OK);
+    CHECK(emitted == 0);
+  }
+
+  SECTION("login required is unsupported") {
+    fixture = "ytInitialPlayerResponse = "
+              "{\"playabilityStatus\":{\"status\":\"LOGIN_REQUIRED\"}};";
+    CHECK(e->extract(&host, "https://youtu.be/abcDEF123_-", &handled) ==
+          GETMEDIA_STREAM_UNSUPPORTED);
+  }
+
+  SECTION("malformed player response is unsupported") {
+    fixture = "ytInitialPlayerResponse = {broken";
+    CHECK(e->extract(&host, "https://youtu.be/abcDEF123_-", &handled) ==
+          GETMEDIA_STREAM_UNSUPPORTED);
+  }
 }
