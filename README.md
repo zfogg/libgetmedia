@@ -92,6 +92,24 @@ DRM are not supported.
 YouTube changes its clients and player regularly, so availability can change.
 The embedded QuickJS-NG runtime and challenge solver are required parts of the build.
 
+For authenticated metadata, the optional Python 3.11+ helper uses your own
+Google Cloud OAuth client and the YouTube Data API v3:
+
+```sh
+python src/cli/youtube_oauth.py --oauth-client /path/to/client.json 'https://www.youtube.com/watch?v=VIDEO_ID'
+```
+
+After installation, the helper is available as `getmedia-youtube-oauth.py` in
+the install `bin` directory.
+
+Enable the YouTube Data API v3 in your Google Cloud project, create an OAuth
+desktop client, and download its JSON file. Web clients are also supported when
+their registered redirect URI uses `http://localhost:PORT`. If your OAuth app
+is in testing mode, add the Google account to its test users. The helper opens a
+browser for read-only authorization, keeps the token in memory, and prints the
+API's video metadata. The Data API does not return media download URLs; this
+helper does not download videos. Keep your client JSON and tokens private.
+
 Public PeerTube `/w/<id>` and
 `/videos/watch/<id>` URLs use the instance's public video API to discover
 metadata, direct files and HLS playlists. The existing generic extractor handles

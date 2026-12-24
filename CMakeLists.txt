@@ -368,11 +368,21 @@ if(GETMEDIA_BUILD_CLI)
     target_compile_definitions(libgetmedia PRIVATE GETMEDIA_CLI_FFMPEG=1)
   endif()
   install(TARGETS libgetmedia RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+  install(
+    PROGRAMS src/cli/youtube_oauth.py
+    DESTINATION ${CMAKE_INSTALL_BINDIR}
+    RENAME getmedia-youtube-oauth.py)
 endif()
 
 if(GETMEDIA_BUILD_TESTS)
   enable_testing()
   find_package(Python3 3.11 REQUIRED COMPONENTS Interpreter)
+  add_test(
+    NAME youtube-oauth
+    COMMAND
+      "${Python3_EXECUTABLE}"
+      "${PROJECT_SOURCE_DIR}/tests/integration/youtube_oauth.py")
+  set_tests_properties(youtube-oauth PROPERTIES TIMEOUT 30)
 endif()
 if(GETMEDIA_BUILD_TESTS)
   include(cmake/Testing.cmake)
