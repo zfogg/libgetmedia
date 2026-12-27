@@ -5,10 +5,20 @@ if(NOT DEFINED CMAKE_EXPORT_COMPILE_COMMANDS
       CACHE BOOL "Generate the compilation database" FORCE)
 endif()
 # Keep the legacy LLD opt-out working for existing configurations.
-if(DEFINED GETMEDIA_PREFER_LLD
-   AND NOT GETMEDIA_PREFER_LLD
-   AND NOT DEFINED CMAKE_LINKER_TYPE
-   AND NOT DEFINED CMAKE_UTILS_LINKER)
+if(
+  DEFINED
+  GETMEDIA_PREFER_LLD
+  AND
+  NOT
+  GETMEDIA_PREFER_LLD
+  AND
+  NOT
+  DEFINED
+  CMAKE_LINKER_TYPE
+  AND
+  NOT
+  DEFINED
+  CMAKE_UTILS_LINKER)
   set(CMAKE_LINKER_TYPE DEFAULT CACHE STRING "Linker type")
 endif()
 include(deps/cmake-utils/build_system/Multiple.cmake)

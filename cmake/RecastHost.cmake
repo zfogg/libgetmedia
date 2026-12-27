@@ -47,8 +47,11 @@ externalproject_add(
   UPDATE_COMMAND ""
   CMAKE_GENERATOR Ninja
   CMAKE_ARGS
-    "-DCMAKE_BUILD_TYPE=Release" "-DCMAKE_CXX_COMPILER=${RECAST_HOST_CXX}"
-    ${_recast_host_linker_args} "-DBUILD_TESTING=OFF" "-DRECAST_BUILD_DOCS=OFF"
+    "-DCMAKE_BUILD_TYPE=Release"
+    "-DCMAKE_CXX_COMPILER=${RECAST_HOST_CXX}"
+    ${_recast_host_linker_args}
+    "-DBUILD_TESTING=OFF"
+    "-DRECAST_BUILD_DOCS=OFF"
     "-DRECAST_DEPS_CACHE_DIR=${_recast_cache}/src/${DEPENDENCY_CACHE_PLATFORM}/recast-llvm"
     "-DRECAST_LLVM_DEV_ROOT=${RECAST_LLVM_DEV_ROOT}"
   BUILD_COMMAND

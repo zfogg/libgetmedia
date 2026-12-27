@@ -31,9 +31,16 @@ if(_raplace_cargo_linker_var AND NOT DEFINED ENV{${_raplace_cargo_linker_var}})
   set(ENV{${_raplace_cargo_linker_var}} "${_raplace_cargo_linker_val}")
   set(_restore_cargo_linker TRUE)
 endif()
-if(_raplace_cargo_rustflags_var
-   AND NOT DEFINED ENV{${_raplace_cargo_rustflags_var}}
-   AND NOT DEFINED ENV{RUSTFLAGS})
+if(
+  _raplace_cargo_rustflags_var
+  AND
+  NOT
+  DEFINED
+  ENV{${_raplace_cargo_rustflags_var}}
+  AND
+  NOT
+  DEFINED
+  ENV{RUSTFLAGS})
   set(ENV{${_raplace_cargo_rustflags_var}} "${_raplace_cargo_rustflags_arg}")
   set(_restore_cargo_rustflags TRUE)
 endif()
