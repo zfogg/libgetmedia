@@ -4,25 +4,8 @@ if(NOT DEFINED CMAKE_EXPORT_COMPILE_COMMANDS
   set(CMAKE_EXPORT_COMPILE_COMMANDS ON
       CACHE BOOL "Generate the compilation database" FORCE)
 endif()
-# Keep the legacy LLD opt-out working for existing configurations.
-if(
-  DEFINED
-  GETMEDIA_PREFER_LLD
-  AND
-  NOT
-  GETMEDIA_PREFER_LLD
-  AND
-  NOT
-  DEFINED
-  CMAKE_LINKER_TYPE
-  AND
-  NOT
-  DEFINED
-  CMAKE_UTILS_LINKER)
-  set(CMAKE_LINKER_TYPE DEFAULT CACHE STRING "Linker type")
-endif()
-include(deps/cmake-utils/build_system/Multiple.cmake)
-cmake_utils_select_build_system()
+include(deps/cmake-utils/Toolchain.cmake)
+cmake_utils_toolchain_pre_project(LEGACY_LLD_OPTION GETMEDIA_PREFER_LLD)
 project(
   libgetmedia
   VERSION 0.1.0
@@ -39,13 +22,12 @@ include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 include(GenerateExportHeader)
 include(deps/cmake-utils/DependencyCache.cmake)
-include(deps/cmake-utils/CacheLauncher.cmake)
 include(deps/cmake-utils/CxxApi.cmake)
 set(_getmedia_ipo_explicit FALSE)
 if(DEFINED CMAKE_INTERPROCEDURAL_OPTIMIZATION)
   set(_getmedia_ipo_explicit TRUE)
 endif()
-cmake_utils_configure_cache_launcher()
+cmake_utils_toolchain_post_project()
 
 option(GETMEDIA_BUILD_SHARED "Build shared library" ON)
 option(GETMEDIA_BUILD_STATIC "Build static library" ON)
@@ -751,6 +733,3 @@ if(GETMEDIA_BUILD_STATIC AND GETMEDIA_BUILD_SHARED)
     FILES "${PROJECT_BINARY_DIR}/libgetmedia-static.pc"
     DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig")
 endif()
-
-include(deps/cmake-utils/build_system/LinkerSummary.cmake)
-cmake_utils_log_toolchain_summary()

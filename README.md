@@ -188,8 +188,8 @@ clean` removes the selected build directory and keeps the cache; `make
 clean-deps` explicitly removes the entire dependency cache. Compiler caching
 uses the shared cmake-utils launcher, preferring sccache to ccache.
 
-Linker selection is handled per OS via `cmake-utils` (`wild -> mold -> lld -> ld`
-on Linux, `mold -> lld -> Apple ld` on macOS, `lld-link / link.exe` on Windows)
+Linker selection is handled per OS via `cmake-utils` (`wild -> mold -> lld -> gold -> ld`
+on Linux, `mold -> lld -> ld-prime -> ld64 -> ld` on macOS, `lld -> ld -> link.exe` on Windows)
 and respects an explicit `CMAKE_LINKER_TYPE` or `CMAKE_UTILS_LINKER`. `make cache-check` verifies compiler cache hits, including the media sources. sccache's
 distributed ThinLTO backend caching requires compatible Clang and LLD, rather
 than wild or mold. With those tools and an sccache supporting `--dtlto`, run
