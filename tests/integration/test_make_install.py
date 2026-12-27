@@ -100,9 +100,7 @@ class MakefileInstallTests(unittest.TestCase):
         )
 
         # Sudo Linux defaults to /usr
-        sudo_linux = run_make(
-            "help", "UNAME_S=Linux", env={"SUDO_USER": "tester"}
-        )
+        sudo_linux = run_make("help", "UNAME_S=Linux", env={"SUDO_USER": "tester"})
         self.assertEqual(parse_help_option(sudo_linux.stdout, "PREFIX"), "/usr")
 
         # Sudo macOS ARM vs Intel
@@ -228,7 +226,8 @@ class MakefileInstallTests(unittest.TestCase):
             self.assertIn("Staging DESTDIR: /tmp/test-stage", result.stdout)
             self.assertIn("/tmp/test-stage/opt/test-prefix/bin/getmedia", result.stdout)
             self.assertIn(
-                "/tmp/test-stage/opt/test-prefix/lib/libgetmedia.so.0.1.0", result.stdout
+                "/tmp/test-stage/opt/test-prefix/lib/libgetmedia.so.0.1.0",
+                result.stdout,
             )
             self.assertNotIn("libgetmedia.pc", result.stdout)
 
