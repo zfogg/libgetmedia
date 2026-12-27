@@ -1,4 +1,4 @@
-"""Regression tests for Makefile default target, Unix prefix/DESTDIR, and sudo install."""
+"""Regression tests for Makefile default target, build modes, Unix/Windows prefix/DESTDIR, and sudo install."""
 
 import os
 from pathlib import Path
@@ -19,12 +19,17 @@ def run_make(*args, env=None, check=True):
     for key in (
         "PREFIX",
         "prefix",
+        "CMAKE_INSTALL_PREFIX",
         "DESTDIR",
+        "DEBUG",
+        "RELEASE",
+        "BUILD_TYPE",
         "SUDO_USER",
         "SUDO_UID",
         "SUDO_GID",
         "DOAS_USER",
         "UNAME_S",
+        "UNAME_M",
         "HOMEBREW_PREFIX_CANDIDATE",
     ):
         merged_env.pop(key, None)
@@ -57,36 +62,86 @@ class MakefileInstallTests(unittest.TestCase):
         self.assertIn("--build", result.stdout)
         self.assertNotIn("Targets:", result.stdout)
 
-    def test_default_prefix_by_platform(self):
-        linux = run_make("help", "UNAME_S=Linux")
-        self.assertEqual(parse_help_option(linux.stdout, "PREFIX"), "/usr/local")
+    def test_debug_and_release_flags(self):
+        debug = run_make("help", "DEBUG=1")
+        self.assertEqual(parse_help_option(debug.stdout, "BUILD_TYPE"), "Debug")
+        self.assertEqual(parse_help_option(debug.stdout, "DEBUG"), "1")
+        self.assertEqual(parse_help_option(debug.stdout, "RELEASE"), "0")
 
+        release = run_make("help", "RELEASE=1")
+        self.assertEqual(parse_help_option(release.stdout, "BUILD_TYPE"), "Release")
+        self.assertEqual(parse_help_option(release.stdout, "DEBUG"), "0")
+        self.assertEqual(parse_help_option(release.stdout, "RELEASE"), "1")
+
+        debug_zero = run_make("help", "DEBUG=0")
+        self.assertEqual(parse_help_option(debug_zero.stdout, "BUILD_TYPE"), "Release")
+
+        release_zero = run_make("help", "RELEASE=0")
+        self.assertEqual(parse_help_option(release_zero.stdout, "BUILD_TYPE"), "Debug")
+
+        consistent = run_make("help", "DEBUG=0", "RELEASE=1")
+        self.assertEqual(parse_help_option(consistent.stdout, "BUILD_TYPE"), "Release")
+
+        for bad_args in (
+            ("DEBUG=1", "RELEASE=1"),
+            ("DEBUG=0", "RELEASE=0"),
+            ("DEBUG=2",),
+            ("RELEASE=yes",),
+        ):
+            with self.subTest(bad_args=bad_args):
+                failed = run_make("help", *bad_args, check=False)
+                self.assertNotEqual(failed.returncode, 0)
+
+    def test_default_prefix_by_platform_and_privilege(self):
+        # Non-sudo Unix defaults to $HOME/.local
+        non_sudo_linux = run_make("help", "UNAME_S=Linux", env={"HOME": "/home/tester"})
+        self.assertEqual(
+            parse_help_option(non_sudo_linux.stdout, "PREFIX"), "/home/tester/.local"
+        )
+
+        # Sudo Linux defaults to /usr
+        sudo_linux = run_make(
+            "help", "UNAME_S=Linux", env={"SUDO_USER": "tester"}
+        )
+        self.assertEqual(parse_help_option(sudo_linux.stdout, "PREFIX"), "/usr")
+
+        # Sudo macOS ARM vs Intel
         with tempfile.TemporaryDirectory() as directory:
             homebrew = Path(directory) / "homebrew"
             homebrew.mkdir()
             macos_brew = run_make(
                 "help",
                 "UNAME_S=Darwin",
+                "UNAME_M=arm64",
                 f"HOMEBREW_PREFIX_CANDIDATE={homebrew}",
+                env={"SUDO_USER": "tester"},
             )
             self.assertEqual(
                 parse_help_option(macos_brew.stdout, "PREFIX"), str(homebrew)
             )
 
             missing = Path(directory) / "nonexistent-homebrew"
-            macos_no_brew = run_make(
+            macos_intel = run_make(
                 "help",
                 "UNAME_S=Darwin",
+                "UNAME_M=x86_64",
                 f"HOMEBREW_PREFIX_CANDIDATE={missing}",
+                env={"SUDO_USER": "tester"},
             )
             self.assertEqual(
-                parse_help_option(macos_no_brew.stdout, "PREFIX"), "/usr/local"
+                parse_help_option(macos_intel.stdout, "PREFIX"), "/usr/local"
             )
+
+        # Windows requires explicit PREFIX for install
+        win_missing = run_make("install", "UNAME_S=Windows_NT", check=False)
+        self.assertNotEqual(win_missing.returncode, 0)
+        self.assertIn("PREFIX is required on Windows", win_missing.stderr)
 
     def test_prefix_and_destdir_precedence(self):
         cases = [
             (["help", "PREFIX=/opt/upper"], {}, "/opt/upper"),
             (["help", "prefix=/opt/lower"], {}, "/opt/lower"),
+            (["help", "CMAKE_INSTALL_PREFIX=/opt/cmake"], {}, "/opt/cmake"),
             (["help"], {"PREFIX": "/env/upper"}, "/env/upper"),
             (["help"], {"prefix": "/env/lower"}, "/env/lower"),
             (
@@ -99,7 +154,16 @@ class MakefileInstallTests(unittest.TestCase):
                 {"prefix": "/env/lower"},
                 "/cmd/upper",
             ),
-            (["help", "UNAME_S=Linux"], {"PREFIX": ""}, "/usr/local"),
+            (
+                ["help", "UNAME_S=Linux"],
+                {"PREFIX": "", "HOME": "/home/tester"},
+                "/home/tester/.local",
+            ),
+            (
+                ["help", "UNAME_S=Linux"],
+                {"PREFIX": "", "SUDO_USER": "tester"},
+                "/usr",
+            ),
         ]
         for args, env, expected in cases:
             with self.subTest(args=args, env=env):
@@ -116,6 +180,12 @@ class MakefileInstallTests(unittest.TestCase):
             build_dir = temp / "build"
             build_dir.mkdir()
             (build_dir / "cmake_install.cmake").write_text("# stub\n", encoding="utf-8")
+            (build_dir / "install_manifest.txt").write_text(
+                "/opt/test-prefix/bin/getmedia\n"
+                "/opt/test-prefix/lib/libgetmedia.so.0.1.0\n"
+                "/opt/test-prefix/lib/pkgconfig/libgetmedia.pc\n",
+                encoding="utf-8",
+            )
 
             log_file = temp / "cmake.log"
             fake_cmake = temp / "custom-cmake"
@@ -154,6 +224,13 @@ class MakefileInstallTests(unittest.TestCase):
                     f"/tmp/test-stage|--install {build_dir} --prefix /opt/test-prefix",
                 ],
             )
+            self.assertIn("Install prefix: /opt/test-prefix", result.stdout)
+            self.assertIn("Staging DESTDIR: /tmp/test-stage", result.stdout)
+            self.assertIn("/tmp/test-stage/opt/test-prefix/bin/getmedia", result.stdout)
+            self.assertIn(
+                "/tmp/test-stage/opt/test-prefix/lib/libgetmedia.so.0.1.0", result.stdout
+            )
+            self.assertNotIn("libgetmedia.pc", result.stdout)
 
     def test_sudo_install_without_build_fails_cleanly(self):
         with tempfile.TemporaryDirectory() as directory:
