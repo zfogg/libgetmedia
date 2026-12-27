@@ -29,6 +29,12 @@ project(
   DESCRIPTION "A native C and C++ project"
   LANGUAGES C CXX)
 
+if(APPLE
+   AND CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT AND EXISTS "/opt/homebrew")
+  set(CMAKE_INSTALL_PREFIX "/opt/homebrew"
+      CACHE
+        PATH "Install path prefix, prepended onto install directories." FORCE)
+endif()
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 include(GenerateExportHeader)
@@ -618,6 +624,18 @@ if(GETMEDIA_BUILD_TESTS)
       "${PROJECT_SOURCE_DIR}/tests/integration"
       -p
       test_release_safety.py
+      -v)
+  add_test(
+    NAME make-install
+    COMMAND
+      "${Python3_EXECUTABLE}"
+      -m
+      unittest
+      discover
+      -s
+      "${PROJECT_SOURCE_DIR}/tests/integration"
+      -p
+      test_make_install.py
       -v)
   if(GETMEDIA_BUILD_CLI)
     add_test(

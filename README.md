@@ -39,14 +39,14 @@ do not return them or retain them after that scope ends. The markers are not
 standalone C semantics: always compile these files through the CMake build.
 
 ```sh
-make build
+make
 make test
-make build BUILD_TYPE=Release
+make BUILD_TYPE=Release
 make format
 make format-check
 ```
 
-`BUILD_DIR`, `JOBS`, `PREFIX`, `C_COMPILER`, `CXX_COMPILER`, and `CMAKE_ARGS`
+`BUILD_DIR`, `JOBS`, `PREFIX` (or lowercase `prefix`), `DESTDIR`, `C_COMPILER`, `CXX_COMPILER`, and `CMAKE_ARGS`
 customize the Makefile commands. For example, `C_COMPILER=gcc CXX_COMPILER=g++`
 selects GCC. Direct CMake users can run `cmake --preset debug`,
 `cmake --build --preset debug`, and `ctest --preset debug`. Presets also include
@@ -140,12 +140,18 @@ See [the extractor interface](docs/extractors.md) for adding support for a site.
 
 ## Install and consume
 
-`make install PREFIX=/path/to/prefix` installs the selected libraries, public
-and generated headers, CLI, license, CMake package, and pkg-config metadata.
-`make uninstall PREFIX=/path/to/prefix` removes the files recorded by that
-build's install manifest after verifying they lie inside the prefix. `make
-rebuild` removes the selected build directory and builds again, retaining
-dependency caches.
+`make && sudo make install` builds the project as the current user and installs
+the selected libraries, public and generated headers, CLI, license, CMake
+package, and pkg-config metadata without rebuilding as root. `PREFIX` (or
+GNU-style `prefix`) overrides the installation prefix (defaulting to
+`/opt/homebrew` on macOS when Homebrew is installed there, and `/usr/local`
+otherwise); `DESTDIR` stages the installation under an alternate root
+directory. For example, `make install PREFIX=/path/to/prefix` or
+`make install DESTDIR=/tmp/stage PREFIX=/usr`.
+`make uninstall PREFIX=/path/to/prefix` (with optional `DESTDIR`) removes the
+files recorded by that build's install manifest after verifying they lie inside
+the prefix. `make rebuild` removes the selected build directory and builds
+again, retaining dependency caches.
 From a separate CMake project use `find_package(libgetmedia CONFIG REQUIRED)`
 and link `libgetmedia::static` or `libgetmedia::shared`. Set
 `CMAKE_PREFIX_PATH` to the installation prefix. The C consumer in
