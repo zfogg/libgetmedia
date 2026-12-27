@@ -149,13 +149,20 @@ jobs:
           components: rustfmt, clippy
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
         if: runner.os == 'Windows'
-      - name: Install LLVM development libraries for Recast
+      - name: Install LLVM development libraries and fast linkers
         if: runner.os == 'Linux'
         shell: bash
         run: |
           sudo apt-get update
-          sudo apt-get install -y llvm-20-dev libclang-20-dev libcurl4-openssl-dev libuv1-dev libxml2-dev libsecret-1-dev libssl-dev libavformat-dev libavcodec-dev libavutil-dev libswresample-dev ffmpeg pkg-config mold
+          sudo apt-get install -y llvm-20-dev libclang-20-dev libcurl4-openssl-dev libuv1-dev libxml2-dev libsecret-1-dev libssl-dev libavformat-dev libavcodec-dev libavutil-dev libswresample-dev ffmpeg pkg-config mold lld
           echo 'RECAST_LLVM_DEV_ROOT=/usr/lib/llvm-20' >> "$GITHUB_ENV"
+          wild_ver="0.11.0"
+          wild_tar="wild-linker-${wild_ver}-x86_64-unknown-linux-gnu.tar.gz"
+          curl -fsSL "https://github.com/wild-linker/wild/releases/download/${wild_ver}/${wild_tar}" -o "/tmp/${wild_tar}"
+          echo "25012a78de164686f552b7703b5d0223adab4829c79cd1fb351108221d61c7d8  /tmp/${wild_tar}" | sha256sum -c -
+          tar -xzf "/tmp/${wild_tar}" -C /tmp
+          sudo install -m 0755 "/tmp/wild-linker-${wild_ver}-x86_64-unknown-linux-gnu/wild" /usr/local/bin/wild
+          sudo ln -sf /usr/local/bin/wild /usr/local/bin/ld.wild
       - name: Install media dependencies on Windows
         if: runner.os == 'Windows'
         shell: pwsh
@@ -166,12 +173,22 @@ jobs:
         run: |
           brew install curl libuv libxml2 pkgconf
           echo "PKG_CONFIG_PATH=$(brew --prefix curl)/lib/pkgconfig:$(brew --prefix libuv)/lib/pkgconfig:$(brew --prefix libxml2)/lib/pkgconfig" >> "$GITHUB_ENV"
-      - name: Locate LLVM development libraries for Recast
+      - name: Locate LLVM development libraries and install mold
         if: runner.os == 'macOS'
         shell: bash
         run: |
           brew list llvm >/dev/null 2>&1 || brew install llvm
           echo "RECAST_LLVM_DEV_ROOT=$(brew --prefix llvm)" >> "$GITHUB_ENV"
+          if [[ "$(uname -m)" == "arm64" ]]; then
+            mold_ver="3.1.0"
+            mold_tar="mold-${mold_ver}-arm64-macos.tar.gz"
+            curl -fsSL "https://github.com/rui314/mold/releases/download/v${mold_ver}/${mold_tar}" -o "/tmp/${mold_tar}"
+            echo "32602187f7f472116b528c996ff0f2b6ec86c0f63f2fc0aeb166e5006ac4ba30  /tmp/${mold_tar}" | shasum -a 256 -c -
+            tar -xzf "/tmp/${mold_tar}" -C /tmp
+            mkdir -p /opt/homebrew/bin
+            install -m 0755 "/tmp/mold-${mold_ver}-arm64-macos/bin/mold" /opt/homebrew/bin/mold
+            ln -sf /opt/homebrew/bin/mold /opt/homebrew/bin/ld64.mold
+          fi
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .cmake-cache/*/src

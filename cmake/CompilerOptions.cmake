@@ -24,22 +24,6 @@ if(
       "This MSVC-compatible toolchain does not support the requested instrumentation configuration"
   )
 endif()
-set(getmedia_linker "platform default")
-if(CMAKE_LINKER_TYPE)
-  set(getmedia_linker "user selection: ${CMAKE_LINKER_TYPE}")
-elseif(GETMEDIA_PREFER_LLD
-       AND CMAKE_C_COMPILER_ID MATCHES "Clang" AND NOT APPLE)
-  if(MSVC)
-    find_program(GETMEDIA_LLD NAMES lld-link NO_CMAKE_FIND_ROOT_PATH)
-  else()
-    find_program(GETMEDIA_LLD NAMES ld.lld NO_CMAKE_FIND_ROOT_PATH)
-  endif()
-  if(GETMEDIA_LLD)
-    set(getmedia_linker "LLD (${GETMEDIA_LLD})")
-    set(getmedia_use_lld TRUE)
-  endif()
-endif()
-message(STATUS "First-party linker: ${getmedia_linker}")
 function(getmedia_configure_target target)
   set_target_properties(
     ${target}
@@ -68,9 +52,6 @@ function(getmedia_configure_target target)
     set_target_properties(
       ${target}
       PROPERTIES MSVC_RUNTIME_LIBRARY MultiThreadedDLL)
-  endif()
-  if(getmedia_use_lld)
-    set_target_properties(${target} PROPERTIES LINKER_TYPE LLD)
   endif()
   if(MSVC)
     target_compile_options(
